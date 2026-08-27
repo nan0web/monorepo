@@ -1,13 +1,22 @@
+export type ChatMessage = {
+    role: string;
+    content: string;
+};
 /** @typedef {{ role: string, content: string }} ChatMessage */
-export class ChatConfig {
-    constructor(input?: {});
+export declare class ChatConfig {
     model: string;
     provider: string;
+    constructor(input?: {});
 }
 /**
  * Manages chat history and artifacts in the file system.
  */
-export class ChatSession {
+export declare class ChatSession {
+    #private;
+    /** @type {string} Session ID */ id: string;
+    /** @type {string} Working directory */ cwd: string;
+    /** @type {string} Root folder for chats (relative to cwd) */ root: string;
+    /** @type {ChatMessage[]} Message history */ messages: ChatMessage[];
     /**
      * @param {Object} [input={}]
      * @param {string} [input.id]
@@ -21,10 +30,6 @@ export class ChatSession {
         root?: string;
         messages?: ChatMessage[];
     });
-    /** @type {string} Session ID */ id: string;
-    /** @type {string} Working directory */ cwd: string;
-    /** @type {string} Root folder for chats (relative to cwd) */ root: string;
-    /** @type {ChatMessage[]} Message history */ messages: ChatMessage[];
     get dir(): string;
     /**
      * Initialize session directory.
@@ -55,9 +60,4 @@ export class ChatSession {
      * @param {string} content
      */
     appendArtifact(filename: string, content: string): Promise<void>;
-    #private;
 }
-export type ChatMessage = {
-    role: string;
-    content: string;
-};

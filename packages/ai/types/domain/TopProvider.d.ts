@@ -1,7 +1,11 @@
+import { Model } from '@nan0web/types';
 /**
  * TopProvider — represents provider-specific configuration and constraints.
  */
-export class TopProvider extends Model {
+export declare class TopProvider extends Model {
+    context_length: number;
+    is_moderated: boolean;
+    max_completion_tokens: number;
     static context_length: {
         help: string;
         default: number;
@@ -18,9 +22,5 @@ export class TopProvider extends Model {
      * @param {Partial<TopProvider>} [data]
      * @param {Partial<import('@nan0web/types').ModelOptions>} [options]
      */
-    constructor(data?: Partial<TopProvider>, options?: Partial<import("@nan0web/types").ModelOptions>);
-    context_length: number;
-    is_moderated: boolean;
-    max_completion_tokens: number;
+    constructor(data?: Partial<TopProvider>, options?: Partial<import('@nan0web/types').ModelOptions>);
 }
-import { Model } from '@nan0web/types';

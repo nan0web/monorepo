@@ -11,12 +11,15 @@
  * @class
  */
 export default class AuthContext {
-    /**
-     * Creates AuthContext from input.
-     * @param {AuthContext | object} input - Existing instance or plain object
-     * @returns {AuthContext}
-     */
-    static from(input: AuthContext | object): AuthContext;
+    #private;
+    /** @type {string} */
+    username: string;
+    /** @type {string} */
+    role: string;
+    /** @type {string[]} */
+    roles: string[];
+    /** @type {any} */
+    user: any;
     /**
      * @param {object} [input={}] - Context data
      * @param {string} [input.username=''] - Username
@@ -26,20 +29,12 @@ export default class AuthContext {
      * @param {any[]} [input.fails=[]] - Stored errors of fail access.
      */
     constructor(input?: {
-        username?: string | undefined;
-        role?: string | undefined;
-        roles?: string[] | undefined;
+        username?: string;
+        role?: string;
+        roles?: string[];
         user?: any;
-        fails?: any[] | undefined;
+        fails?: any[];
     });
-    /** @type {string} */
-    username: string;
-    /** @type {string} */
-    role: string;
-    /** @type {string[]} */
-    roles: string[];
-    /** @type {any} */
-    user: any;
     /** @returns {any[]} */
     get fails(): any[];
     /**
@@ -53,5 +48,10 @@ export default class AuthContext {
      * @param {any} err
      */
     fail(err: any): void;
-    #private;
+    /**
+     * Creates AuthContext from input.
+     * @param {AuthContext | object} input - Existing instance or plain object
+     * @returns {AuthContext}
+     */
+    static from(input: AuthContext | object): AuthContext;
 }

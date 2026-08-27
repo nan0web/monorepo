@@ -1,24 +1,25 @@
 /**
- * Loads and parses JSON file.
- */
-export function loadJSON(file: any, softError?: boolean): any;
-/**
- * Saves data as JSON file.
- */
-export function saveJSON(file: any, data: any, replacer?: null, space?: number): string;
-/**
  * Parses JSON string.
  */
-export function fromJSON(str: any): any;
+declare function fromJSON(str: any): any;
 /**
- * Stringifies data to JSON with Map support.
+ * Loads and parses JSON file.
  */
-export function toJSON(data: any, replacer?: null, space?: number): string;
+declare function loadJSON(file: any, softError?: boolean): any;
 /**
  * Loads and parses JSON file asynchronously.
  */
-export function loadJSONAsync(file: any, softError?: boolean): Promise<any>;
+declare function loadJSONAsync(file: any, softError?: boolean): Promise<any>;
+/**
+ * Stringifies data to JSON with Map support.
+ */
+declare function toJSON(data: any, replacer?: null, space?: number): string;
+/**
+ * Saves data as JSON file.
+ */
+declare function saveJSON(file: any, data: any, replacer?: null, space?: number): string;
 /**
  * Saves data as JSON file asynchronously.
  */
-export function saveJSONAsync(file: any, data: any, replacer?: null, space?: number): Promise<string>;
+declare function saveJSONAsync(file: any, data: any, replacer?: null, space?: number): Promise<string>;
+export { loadJSON, saveJSON, fromJSON, toJSON, loadJSONAsync, saveJSONAsync };

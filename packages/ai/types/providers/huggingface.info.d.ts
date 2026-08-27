@@ -1,8 +1,10 @@
-declare namespace _default {
-    export { getModels };
-    export { makeFlat };
-}
-export default _default;
+import { ModelInfo } from '../domain/ModelInfo.js';
+/**
+ * @returns {{ models: readonly Array<[string, object]> }}
+ */
+declare function getModels(): {
+    models: readonly Array<[string, object]>;
+};
 export type HuggingFaceArchitecture = {
     /**
      * - List of input modalities (e.g., ["text"], ["text","image"])
@@ -80,12 +82,6 @@ export type HuggingFaceModelInfo = {
     providers: HuggingFaceProviderInfo[];
 };
 /**
- * @returns {{ models: readonly Array<[string, object]> }}
- */
-declare function getModels(): {
-    models: readonly Array<[string, object]>;
-};
-/**
  * @typedef {Object} HuggingFaceArchitecture
  * @property {string[]} input_modalities - List of input modalities (e.g., ["text"], ["text","image"])
  * @property {string[]} output_modalities - List of output modalities (e.g., ["text"])
@@ -119,4 +115,8 @@ declare function getModels(): {
  * @returns {ModelInfo[]}
  */
 declare function makeFlat(models: HuggingFaceModelInfo[]): ModelInfo[];
-import { ModelInfo } from '../domain/ModelInfo.js';
+declare const _default: {
+    getModels: typeof getModels;
+    makeFlat: typeof makeFlat;
+};
+export default _default;

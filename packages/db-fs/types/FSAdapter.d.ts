@@ -1,3 +1,7 @@
+export type MakeDirectoryOptions = {
+    recursive?: boolean;
+    mode?: number | string;
+};
 /** @typedef {{ recursive?: boolean, mode?: number | string }} MakeDirectoryOptions */
 /**
  * File System utility class providing synchronous file operations.
@@ -90,10 +94,10 @@ export default class FS {
      * @returns {*} Parsed file content.
      */
     static load(file: string, opts?: {
-        format?: string | undefined;
-        softError?: boolean | undefined;
-        delimiter?: string | undefined;
-        quote?: string | undefined;
+        format?: string;
+        softError?: boolean;
+        delimiter?: string;
+        quote?: string;
     }): any;
     /**
      * Loads text file, optionally splitting by delimiter.
@@ -164,38 +168,34 @@ export default class FS {
     /**
      * Creates directory recursively.
      */
-    static mkdir(path: any, options: any): Promise<string | undefined>;
+    static mkdir(path: any, options: any): Promise<any>;
     /**
      * Gets file statistics.
      */
-    static stat(path: any, options: any): Promise<import("fs").Stats>;
+    static stat(path: any, options: any): Promise<any>;
     /**
      * Reads directory contents.
      */
-    static readdir(path: any, options: any): Promise<string[]>;
+    static readdir(path: any, options: any): Promise<any>;
     /**
      * Deletes a file.
      */
-    static unlink(path: any): Promise<void>;
+    static unlink(path: any): Promise<any>;
     /**
      * Removes directory.
      */
-    static rmdir(path: any, options: any): Promise<void>;
+    static rmdir(path: any, options: any): Promise<any>;
     /**
      * Reads file content.
      */
-    static readFile(path: any, options: any): Promise<NonSharedBuffer>;
+    static readFile(path: any, options: any): Promise<any>;
     /**
      * Writes data to file.
      */
-    static writeFile(path: any, data: any, options: any): Promise<void>;
+    static writeFile(path: any, data: any, options: any): Promise<any>;
     /**
      * Appends data to a file.
      */
-    static appendFile(path: any, data: any, options: any): Promise<void>;
+    static appendFile(path: any, data: any, options: any): Promise<any>;
     static ensurePath(path: any): Promise<void>;
 }
-export type MakeDirectoryOptions = {
-    recursive?: boolean;
-    mode?: number | string;
-};

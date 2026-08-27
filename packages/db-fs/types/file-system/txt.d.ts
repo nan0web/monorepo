@@ -5,14 +5,7 @@
  * @param {boolean} [softError=false] - If true, returns `[]` (with delimiter) or `''` (without) on error instead of throwing.
  * @returns {string | string[]} File content as string (no delimiter) or array (with delimiter).
  */
-export function loadTXT(txtFile: string, delimiter?: string | false, softError?: boolean): string | string[];
-/**
- * Saves data to text file.
- * @param {string} txtFile
- * @param {string | any[]} [data]
- * @param {string} [delimiter]
- */
-export function saveTXT(txtFile: string, data?: string | any[], delimiter?: string): string;
+declare const loadTXT: (txtFile: string, delimiter?: string | false, softError?: boolean) => string | string[];
 /**
  * Loads text file asynchronously.
  * @param {string} txtFile - Path to the text file.
@@ -20,11 +13,19 @@ export function saveTXT(txtFile: string, data?: string | any[], delimiter?: stri
  * @param {boolean} [softError=false] - If true, returns `[]` (with delimiter) or `''` (without) on error instead of throwing.
  * @returns {Promise<string | string[]>} File content as string (no delimiter) or array (with delimiter).
  */
-export function loadTXTAsync(txtFile: string, delimiter?: string | false, softError?: boolean): Promise<string | string[]>;
+declare const loadTXTAsync: (txtFile: string, delimiter?: string | false, softError?: boolean) => Promise<string | string[]>;
+/**
+ * Saves data to text file.
+ * @param {string} txtFile
+ * @param {string | any[]} [data]
+ * @param {string} [delimiter]
+ */
+declare const saveTXT: (txtFile: string, data?: string | any[], delimiter?: string) => string;
 /**
  * Saves data to text file asynchronously.
  * @param {string} txtFile
  * @param {string | any[]} [data]
  * @param {string} [delimiter]
  */
-export function saveTXTAsync(txtFile: string, data?: string | any[], delimiter?: string): Promise<string>;
+declare const saveTXTAsync: (txtFile: string, data?: string | any[], delimiter?: string) => Promise<string>;
+export { loadTXT, saveTXT, loadTXTAsync, saveTXTAsync };
