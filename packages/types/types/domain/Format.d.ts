@@ -16,9 +16,9 @@ export class Format extends Model {
     parse(text: string): any;
     /**
      * Validates a value according to format constraints.
-     * @param {any} value
+     * @param {any} [value]
      * @returns {boolean}
      */
-    validate(value: any): boolean;
+    validate(value?: any): boolean;
 }
 import { Model } from './Model.js';

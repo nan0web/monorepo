@@ -1,5 +1,6 @@
 export * from "./utils/core.js";
 export type TFunction = import("./utils/TFunction.js").TFunction;
+export { Format } from "./domain/Format.js";
 export default NaN0;
 export type ModelOptions = import("./domain/Model.js").ModelOptions;
 import { FilterString } from './domain/index.js';
@@ -20,5 +21,5 @@ import getMetadata from './utils/getMetadata.js';
 import { Model } from './domain/Model.js';
 import { ModelError } from './domain/index.js';
 import { createT } from './utils/TFunction.js';
-export { FilterString, FullObject, UndefinedObject, ObjectWithAlias, ContainerObject, NonEmptyObject, clone, merge, Parser, Node, NaN0, resolveAliases, resolveDefaults, resolveValidation, getMetadata, Model, ModelError, Format, createT, createT as TFunction };
+export { FilterString, FullObject, UndefinedObject, ObjectWithAlias, ContainerObject, NonEmptyObject, clone, merge, Parser, Node, NaN0, resolveAliases, resolveDefaults, resolveValidation, getMetadata, Model, ModelError, createT, createT as TFunction };
 export { ROLES, DEFAULT_ACCESS } from "./domain/Roles.js";
