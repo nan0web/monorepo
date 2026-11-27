@@ -25,7 +25,7 @@ export class Format extends Model {
 
 	/**
 	 * Validates a value according to format constraints.
-	 * @param {any} value
+	 * @param {any} [value]
 	 * @returns {boolean}
 	 */
 	validate(value) {

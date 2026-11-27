@@ -9,7 +9,6 @@ import {
 	Parser,
 	Node,
 	ModelError,
-	Format,
 } from './domain/index.js'
 
 import clone from './utils/clone.js'
@@ -44,11 +43,11 @@ export {
 	getMetadata,
 	Model,
 	ModelError,
-	Format,
 	createT,
 	createT as TFunction,
 }
 
+export { Format } from './domain/Format.js'
 export { ROLES, DEFAULT_ACCESS } from './domain/Roles.js'
 
 export default NaN0
