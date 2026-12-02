@@ -1,6 +1,6 @@
 {
   "name": "@nan0web/news",
-  "version": "3.4.0",
+  "version": "3.5.0",
   "description": "CnAI News Collector - Aggregates latest CnAI news from popular internet sources (HackerNews, Reddit, Twitter) with no API keys required",
   "type": "module",
   "main": "src/domain/index.js",
@@ -38,8 +38,11 @@
     "release": "nan0release publish",
     "knip": "knip --production",
     "test": "node --test --test-timeout=3333 \"src/**/*.test.js\"",
+    "test:release": "node --test --test-timeout=3333 \"releases/**/*.spec.js\"",
+    "release:spec": "node --test --test-timeout=3333 \"releases/**/*.spec.js\"",
     "test:docs": "node --test src/README.md.js 2>/dev/null || echo 'No README.md.js tests'",
     "test:coverage": "node --experimental-test-coverage --test-coverage-include=\"src/**/*.js\" --test-coverage-exclude=\"src/**/*.test.js\" --test \"src/**/*.test.js\"",
+    "inspect": "nan0inspect domain",
     "test:all": "npm run test && npm run build && npm run knip"
   },
   "knip": {
@@ -48,9 +51,13 @@
       "bin/nan0news"
     ],
     "ignore": [
-      "src/collections/**"
+      "src/collections/**",
+      "releases/**"
     ],
     "ignoreDependencies": [
+      "@nan0web/ai",
+      "@nan0web/db",
+      "@nan0web/markdown",
       "@nan0web/types",
       "@nan0web/ui",
       "@nan0web/ui-cli"
@@ -70,6 +77,9 @@
   "author": "NaN•Web Team",
   "license": "MIT",
   "dependencies": {
+    "@nan0web/ai": "workspace:*",
+    "@nan0web/db": "workspace:*",
+    "@nan0web/markdown": "workspace:*",
     "@nan0web/types": "workspace:*",
     "@nan0web/ui": "workspace:*",
     "@nan0web/ui-cli": "workspace:*"

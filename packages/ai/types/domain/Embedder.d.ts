@@ -1,19 +1,21 @@
 /**
  * Embedder — computes text embeddings via an OpenAI-compatible endpoint.
- * Inherits from Model to follow Model-as-Schema v2.
+ * Inherits from EmbeddingProviderModel to follow Model-as-Schema v2.
  */
-export class Embedder extends Model {
+export class Embedder extends EmbeddingProviderModel {
     static UI: {
         errorFetchFailed: string;
+        errorVaultNonLoopback: string;
         errorServiceUnavailable: string;
     };
     static baseURL: {
         help: string;
         default: string;
     };
-    static model: {
+    static vault: {
         help: string;
-        default: string;
+        type: string;
+        default: boolean;
     };
     /**
      * @param {Partial<Embedder> & { fetch?: typeof globalThis.fetch } | Record<string, any>} [data] Initial state with optional fetch override
@@ -23,9 +25,13 @@ export class Embedder extends Model {
         fetch?: typeof globalThis.fetch;
     }) | Record<string, any>, options?: Partial<import("@nan0web/types").ModelOptions>);
     /** @type {string} API root without slash */ baseURL: string;
-    /** @type {string} Target embedding model ID */ model: string;
+    /** @type {boolean} Vault Mode loopback guard */ vault: boolean;
     /** @type {typeof globalThis.fetch} Fetch platform override */
     _fetch: typeof globalThis.fetch;
+    /**
+     * Ensures baseURL is a loopback address when Vault Mode is active.
+     */
+    assertLoopback(): void;
     /**
      * Checks whether the current model is an E5-Instruct variant
      * that requires query:/passage: prefix injection.
@@ -46,23 +52,6 @@ export class Embedder extends Model {
      * @returns {Promise<void>}
      */
     checkAvailability(): Promise<void>;
-    /**
-     * Computes embeddings for single or multiple inputs.
-     * @param {string|string[]} input
-     * @param {{ type?: 'query' | 'passage' }} [opts]
-     * @returns {Promise<number[] | number[][]>}
-     */
-    embed(input: string | string[], opts?: {
-        type?: "query" | "passage";
-    }): Promise<number[] | number[][]>;
-    /**
-     * @param {string[]} texts
-     * @param {{ type?: 'query' | 'passage' }} [opts]
-     * @returns {Promise<number[][]>}
-     */
-    embedBatch(texts: string[], opts?: {
-        type?: "query" | "passage";
-    }): Promise<number[][]>;
     #private;
 }
-import { Model } from '@nan0web/types';
+import { EmbeddingProviderModel } from './EmbeddingProviderModel.js';

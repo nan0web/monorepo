@@ -85,6 +85,13 @@ export class IndexWorkspaceApp extends ModelAsApp {
         alias: string;
         default: boolean;
     };
+    static tier: {
+        help: string;
+        type: string;
+        alias: string;
+        options: string[];
+        default: string;
+    };
     /**
      * @param {Partial<IndexWorkspaceApp> | Record<string, any>} [data] Initial state
      * @param {any} [options] Model options
@@ -96,6 +103,7 @@ export class IndexWorkspaceApp extends ModelAsApp {
     /** @type {boolean} Skip data indexing */ skipData: boolean;
     /** @type {boolean} Skip source indexing */ skipSources: boolean;
     /** @type {boolean} Skip docs indexing */ skipDocs: boolean;
+    /** @type {string} Fractal index tier */ tier: string;
     /** @type {boolean} Force re-indexing */ force: boolean;
     /** @type {boolean} Build agents index */ agents: boolean;
     /** @type {string[]} */ scopes: string[];
@@ -127,7 +135,7 @@ export class IndexWorkspaceApp extends ModelAsApp {
      * @returns {AsyncGenerator<import('@nan0web/ui').Intent, void, unknown>}
      */
     indexAgents(): AsyncGenerator<import("@nan0web/ui").Intent, void, unknown>;
-    _getProjectsToIndex(storeDb: any, workspaceRoot: any): Promise<{
+    _getProjectsToIndex(storeDb: any, workspaceRoot: any, vault?: any): Promise<{
         name: any;
         dir: any;
     }[]>;

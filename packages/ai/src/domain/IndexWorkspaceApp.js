@@ -9,10 +9,13 @@ import { show, progress, ask } from '@nan0web/ui'
  * @description Fixed "Mount registry is sealed" error by isolating storeDb and stabilized MCP server paths.
  */
 import { DBFS } from '@nan0web/db-fs'
+import { VaultContext } from './VaultContext.js'
 
 /** @typedef {import('@nan0web/types').TFunction} TFunction */
 
-const storeDir = new DBFS({ root: '' }).resolveSync(os.homedir(), '.nan0web/store')
+function getHostStoreDir() {
+	return new DBFS({ root: '' }).resolveSync(os.homedir(), '.nan0web/store')
+}
 
 class IndexState {
 	/**
@@ -257,6 +260,14 @@ export class IndexWorkspaceApp extends ModelAsApp {
 		default: false,
 	}
 
+	static tier = {
+		help: 'Fractal index tier: L0, L1, L2, or all.',
+		type: 'string',
+		alias: 't',
+		options: ['L0', 'L1', 'L2', 'all'],
+		default: 'all',
+	}
+
 	/**
 	 * @param {Partial<IndexWorkspaceApp> | Record<string, any>} [data] Initial state
 	 * @param {any} [options] Model options
@@ -269,6 +280,7 @@ export class IndexWorkspaceApp extends ModelAsApp {
 		/** @type {boolean} Skip data indexing */ this.skipData
 		/** @type {boolean} Skip source indexing */ this.skipSources
 		/** @type {boolean} Skip docs indexing */ this.skipDocs
+		/** @type {string} Fractal index tier */ this.tier
 		/** @type {boolean} Force re-indexing */ this.force
 		/** @type {boolean} Build agents index */ this.agents
 		/** @type {boolean} Show help content */ this.help
@@ -343,26 +355,34 @@ export class IndexWorkspaceApp extends ModelAsApp {
 			current = parent
 		}
 		const workspaceDb = /** @type {any} */ (this._).workspaceDb || new DBFS({ root: workspaceRoot })
-		const storeDb = /** @type {any} */ (this._).storeDb || new DBFS({ root: storeDir })
+		const vault = await VaultContext.detect(workspaceDb, workspaceRoot)
+		const activeStoreDir = vault.isActive()
+			? pathDb.resolveSync(workspaceRoot, vault.getStoreDir())
+			: getHostStoreDir()
+		const storeDb = /** @type {any} */ (this._).storeDb || new DBFS({ root: activeStoreDir })
 
-		const projects = await this._getProjectsToIndex(storeDb, workspaceRoot)
+		const projects = await this._getProjectsToIndex(storeDb, workspaceRoot, vault)
 
 		if (projects.length === 0) {
-			if (!this.silent) yield show(t(IndexWorkspaceApp.UI.noProjects, { dir: storeDir }), 'error')
+			if (!this.silent)
+				yield show(t(IndexWorkspaceApp.UI.noProjects, { dir: activeStoreDir }), 'error')
 			return
 		}
 
 		if (!this.silent)
 			yield show(t(IndexWorkspaceApp.UI.info, { projects: projects.length }), 'info')
 
-		const nameToDir = this.project?.startsWith('@') ? await loadNameToDir(workspaceDb) : undefined
+		const nameToDir =
+			this.project?.startsWith('@') && !vault.isActive()
+				? await loadNameToDir(workspaceDb)
+				: undefined
 
 		const embedderUrl =
 			/** @type {any} */ (this._).embedderUrl ||
 			process.env.EMBEDDER_URL ||
 			'http://localhost:1234/v1'
 		const EmbedderClass = deps.Embedder || (await import('./Embedder.js')).Embedder
-		const embedder = new EmbedderClass({ baseURL: embedderUrl })
+		const embedder = new EmbedderClass({ baseURL: embedderUrl, vault: vault.isActive() })
 		if (typeof embedder.checkAvailability === 'function') {
 			await embedder.checkAvailability()
 		}
@@ -630,13 +650,18 @@ export class IndexWorkspaceApp extends ModelAsApp {
 
 		const db = this._.db
 		const workspaceDb = /** @type {any} */ (this._).workspaceDb || new DBFS({ root: workspaceRoot })
+		const vault = await VaultContext.detect(workspaceDb, workspaceRoot)
+		const activeStoreDir = vault.isActive()
+			? pathDb.resolveSync(workspaceRoot, vault.getStoreDir())
+			: getHostStoreDir()
 
-		const storeDb = /** @type {any} */ (this._).storeDb || new DBFS({ root: storeDir })
+		const storeDb = /** @type {any} */ (this._).storeDb || new DBFS({ root: activeStoreDir })
 
-		const projects = await this._getProjectsToIndex(storeDb, workspaceRoot)
+		const projects = await this._getProjectsToIndex(storeDb, workspaceRoot, vault)
 
 		if (projects.length === 0) {
-			if (!this.silent) yield show(t(IndexWorkspaceApp.UI.noProjects, { dir: storeDir }), 'error')
+			if (!this.silent)
+				yield show(t(IndexWorkspaceApp.UI.noProjects, { dir: activeStoreDir }), 'error')
 			return
 		}
 
@@ -693,11 +718,11 @@ export class IndexWorkspaceApp extends ModelAsApp {
 			)
 	}
 
-	async _getProjectsToIndex(storeDb, workspaceRoot) {
+	async _getProjectsToIndex(storeDb, workspaceRoot, vault = null) {
 		const projects = []
 		const stores = ['nan0web_store.csv', 'nan0web_store.local.csv']
 
-		// Try loading from global store
+		// Try loading from store (host ~/.nan0web/store or vault .nan0kb/store)
 		for (const s of stores) {
 			const rows = await storeDb.loadDocumentAs('.csv', s, null).catch(() => null)
 			if (Array.isArray(rows)) {

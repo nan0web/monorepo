@@ -32,6 +32,12 @@ export class MarkdownIndexer extends Model {
      */
     static hashContent(content: string): string;
     /**
+     * Computes SHA-256 hex digest of content for incremental fractal indexing.
+     * @param {string} content
+     * @returns {string}
+     */
+    static hashSha256(content: string): string;
+    /**
      * @param {object} [data]
      * @param {IndexerScope} [data.scope='docs'] Indexing scope ('docs' or 'source')
      * @param {string} [data.targetProject] Optional project filter
@@ -66,7 +72,7 @@ export class MarkdownIndexer extends Model {
         hash: string;
     } & any>;
     getWorkspaceRoot(): Promise<string>;
-    getDatasetDir(): string;
+    getDatasetDir(): any;
     /**
      * Scans the workspace and indexes target markdown files.
      * @param {import('./Embedder.js').Embedder} embedder

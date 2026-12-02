@@ -1,3 +1,10 @@
+---
+description: Автономний агрегатор CnAI-новин (HackerNews, Reddit, Twitter) без API-ключів на базі OLMUI.
+category: auth-comm
+status: wip
+tags: [news, ai, aggregator, olmui]
+---
+
 # 📰 CnAI News Collector
 
 A lightweight, autonomous aggregator that collects latest Collective & Artificial Intelligence (CnAI) news from popular internet sources (HackerNews, Reddit, Twitter) without external API keys.

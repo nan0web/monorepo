@@ -9,19 +9,6 @@ import { Model } from '@nan0web/types'
  * @alias Plural:News
  */
 export class NewsArticle extends Model {
-	/** @type {string} Article title */
-	title = ''
-	/** @type {string} News source */
-	source = 'HackerNews'
-	/** @type {string} Article URL */
-	url = ''
-	/** @type {number} Engagement score */
-	score = 0
-	/** @type {string} Publication timestamp */
-	published = new Date().toISOString()
-	/** @type {string[]} Extracted keywords */
-	keywords = []
-
 	static title = {
 		help: 'Article title',
 		default: '',
@@ -44,11 +31,16 @@ export class NewsArticle extends Model {
 
 	static published = {
 		help: 'Publication timestamp (ISO 8601)',
-		default: new Date().toISOString(),
+		default: '',
 	}
 
 	static keywords = {
 		help: 'Extracted keywords',
+		default: [],
+	}
+
+	static blocks = {
+		help: 'Content blocks [title, lead, ...bodyChunks]',
 		default: [],
 	}
 
@@ -57,7 +49,21 @@ export class NewsArticle extends Model {
 	 * @param {Partial<import('@nan0web/types').ModelOptions>} [options]
 	 */
 	constructor(data = {}, options = {}) {
-		super(data, options)
-		Object.assign(this, data)
+		super(
+			{
+				published: new Date().toISOString(),
+				keywords: [],
+				blocks: [],
+				...data,
+			},
+			options
+		)
+		/** @type {string} Article title */ this.title
+		/** @type {string} News source */ this.source
+		/** @type {string} Article URL */ this.url
+		/** @type {number} Engagement score */ this.score
+		/** @type {string} Publication timestamp */ this.published
+		/** @type {string[]} Extracted keywords */ this.keywords
+		/** @type {string[]} Content blocks */ this.blocks
 	}
 }

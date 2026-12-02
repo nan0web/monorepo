@@ -7,6 +7,7 @@ import { DBFS } from '@nan0web/db-fs'
 import { VectorDB } from './VectorDB.js'
 import { IndexCacheModel } from './IndexCacheModel.js'
 import { Embedder } from './Embedder.js'
+import { VaultContext } from './VaultContext.js'
 
 /** @typedef {'data' | 'docs' | 'source'} IndexerScope */
 
@@ -49,6 +50,15 @@ export class MarkdownIndexer extends Model {
 	 */
 	static hashContent(content) {
 		return crypto.createHash('md5').update(content).digest('hex')
+	}
+
+	/**
+	 * Computes SHA-256 hex digest of content for incremental fractal indexing.
+	 * @param {string} content
+	 * @returns {string}
+	 */
+	static hashSha256(content) {
+		return crypto.createHash('sha256').update(content).digest('hex')
 	}
 
 	/**
@@ -203,6 +213,9 @@ export class MarkdownIndexer extends Model {
 	}
 
 	getDatasetDir() {
+		const opts = /** @type {any} */ (this._)
+		if (opts.kbDir) return opts.kbDir
+		if (opts.vault?.isActive?.()) return opts.vault.getKbDir()
 		return '.datasets'
 	}
 
@@ -213,7 +226,9 @@ export class MarkdownIndexer extends Model {
 	async *indexAll(embedder, opts = { force: false }) {
 		const root = await this.getWorkspaceRoot()
 		const workspaceDb = /** @type {any} */ (this._).workspaceDb || new DBFS({ root })
-		const dsFolder = this.getDatasetDir()
+		const vault =
+			/** @type {any} */ (this._).vault || (await VaultContext.detect(workspaceDb, root))
+		const dsFolder = vault.isActive() ? vault.getKbDir() : this.getDatasetDir()
 
 		const VECTOR_CACHE_PATH = `${dsFolder}/vectors.csv`
 
@@ -470,7 +485,9 @@ export class MarkdownIndexer extends Model {
 	async *search(query, opts = {}) {
 		const root = await this.getWorkspaceRoot()
 		const workspaceDb = /** @type {any} */ (this._).workspaceDb || new DBFS({ root })
-		const dsFolder = this.getDatasetDir()
+		const vault =
+			/** @type {any} */ (this._).vault || (await VaultContext.detect(workspaceDb, root))
+		const dsFolder = vault.isActive() ? vault.getKbDir() : this.getDatasetDir()
 		const files = await workspaceDb.listDir(dsFolder).catch(() => [])
 		const indexFiles = files.filter(
 			(f) => f.name.startsWith(this.scope + '-') && f.name.endsWith('-index.bin')
@@ -482,7 +499,7 @@ export class MarkdownIndexer extends Model {
 			/** @type {any} */ (this._).embedderUrl ||
 			process.env.EMBEDDER_URL ||
 			'http://localhost:1234/v1'
-		const embedder = new Embedder({ baseURL: embedderUrl })
+		const embedder = new Embedder({ baseURL: embedderUrl, vault: vault.isActive() })
 
 		const isVector =
 			Array.isArray(query) ||
