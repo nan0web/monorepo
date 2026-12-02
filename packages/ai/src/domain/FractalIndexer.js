@@ -1,0 +1,288 @@
+import crypto from 'node:crypto'
+import { Model, ModelError } from '@nan0web/types'
+import { VectorDB } from './VectorDB.js'
+import { IndexCacheModel } from './IndexCacheModel.js'
+import { VaultContext } from './VaultContext.js'
+
+const IGNORE_DIRS = new Set([
+	'node_modules',
+	'dist',
+	'.git',
+	'.datasets',
+	'.nan0kb',
+	'coverage',
+	'playwright-report',
+	'test-results',
+])
+
+/**
+ * FractalIndexer — 3-level fractal RAG indexer (L0 Map -> L1 Contracts -> L2 <=40-line chunks)
+ * with incremental SHA-256 invalidation and Zero-Leak Vault support.
+ */
+export class FractalIndexer extends Model {
+	static tier = {
+		help: 'Target fractal tier: L0, L1, L2, or all',
+		type: 'string',
+		default: 'all',
+		options: ['L0', 'L1', 'L2', 'all'],
+	}
+
+	static maxChunkLines = {
+		help: 'Maximum lines per L2 code chunk',
+		type: 'number',
+		default: 40,
+	}
+
+	/**
+	 * @param {Partial<FractalIndexer> | Record<string, any>} [data]
+	 * @param {Partial<import('@nan0web/types').ModelOptions>} [options]
+	 */
+	constructor(data = {}, options = {}) {
+		super(data, options)
+		/** @type {'L0' | 'L1' | 'L2' | 'all'} Target fractal tier */ this.tier
+		/** @type {number} Maximum lines per L2 code chunk */ this.maxChunkLines =
+			Number(this.maxChunkLines) || 40
+	}
+
+	/**
+	 * Computes SHA-256 hex digest of content.
+	 * @param {string} content
+	 * @returns {string}
+	 */
+	static hashSha256(content) {
+		return crypto.createHash('sha256').update(String(content)).digest('hex')
+	}
+
+	/**
+	 * Scans workspace files via injected DB without node:fs.
+	 * @param {any} db
+	 * @param {string} [dir='.']
+	 * @returns {Promise<string[]>}
+	 */
+	async _scanFiles(db, dir = '.') {
+		const out = []
+		const entries = await db.listDir(dir).catch(() => [])
+		for (const entry of entries) {
+			const name = entry.name || ''
+			const full = entry.path || (dir === '.' ? name : `${dir}/${name}`)
+			if (entry.isDirectory) {
+				if (name.startsWith('.') || IGNORE_DIRS.has(name)) continue
+				out.push(...(await this._scanFiles(db, full)))
+			} else {
+				out.push(full)
+			}
+		}
+		return out
+	}
+
+	/**
+	 * Extracts YAML frontmatter from AGENTS.md content.
+	 * @param {string} content
+	 * @returns {string}
+	 */
+	_extractFrontmatter(content) {
+		const match = String(content).match(/^---\r?\n([\s\S]*?)\r?\n---/)
+		return match ? match[1].trim() : String(content).slice(0, 400)
+	}
+
+	/**
+	 * Extracts compact API contract card (class/method/export signatures) for L1.
+	 * @param {string} relPath
+	 * @param {string} content
+	 * @returns {string}
+	 */
+	_extractApiCard(relPath, content) {
+		const lines = String(content).split('\n')
+		const picked = []
+		for (let i = 0; i < lines.length; i++) {
+			const line = lines[i]
+			if (/^\s*(export\s+(class|function|const)|static\s+\w+\s*=|\/\*\*|\s*\*)/.test(line)) {
+				picked.push(line)
+			} else if (/^\s*(async\s+)?[a-zA-Z_]\w*\s*\([^)]*\)\s*\{/.test(line)) {
+				picked.push(line)
+			}
+		}
+		return picked.length ? `// ${relPath}\n${picked.join('\n')}` : ''
+	}
+
+	/**
+	 * Splits content into <= maxChunkLines chunks for L2.
+	 * @param {string} relPath
+	 * @param {string} content
+	 * @returns {string[]}
+	 */
+	_chunkLines(relPath, content) {
+		const lines = String(content).split('\n')
+		const limit = this.maxChunkLines || 40
+		const chunks = []
+		for (let i = 0; i < lines.length; i += limit) {
+			const slice = lines
+				.slice(i, i + limit)
+				.join('\n')
+				.trim()
+			if (slice) chunks.push(`// ${relPath}:${i + 1}\n${slice}`)
+		}
+		return chunks
+	}
+
+	/**
+	 * Builds raw text chunks for a specific fractal tier.
+	 * @param {any} db
+	 * @param {string[]} files
+	 * @param {'L0'|'L1'|'L2'} tier
+	 * @returns {Promise<Array<{ file: string, fileHash: string, chunks: Array<{ content: string, hash: string }> }>>}
+	 */
+	async _collectTierItems(db, files, tier) {
+		const items = []
+		for (const file of files) {
+			const rel = typeof db.relative === 'function' ? db.relative(file) : file
+			const base = rel.split('/').pop() || ''
+			const isMatch =
+				(tier === 'L0' &&
+					(base === 'AGENTS.md' || base === 'modules.csv' || base === 'package.json')) ||
+				(tier === 'L1' &&
+					(base === 'README.md' || rel.includes('snippets/') || /\.(js|ts)$/.test(base))) ||
+				(tier === 'L2' && (base === 'task.md' || base === 'tour.nan0' || /\.(js|ts)$/.test(base)))
+			if (!isMatch) continue
+
+			const raw = await db.loadDocumentAs('.txt', rel).catch(() => '')
+			if (!raw || typeof raw !== 'string') continue
+			const fileHash = FractalIndexer.hashSha256(raw)
+
+			let texts = []
+			if (tier === 'L0') {
+				const summary = base === 'AGENTS.md' ? this._extractFrontmatter(raw) : raw.slice(0, 600)
+				if (summary) texts = [`[${rel}]\n${summary}`]
+			} else if (tier === 'L1') {
+				if (/\.(js|ts)$/.test(base) && !rel.includes('snippets/')) {
+					const card = this._extractApiCard(rel, raw)
+					if (card) texts = [card]
+				} else {
+					texts = [raw.slice(0, 1200)]
+				}
+			} else {
+				texts = this._chunkLines(rel, raw)
+			}
+
+			if (texts.length > 0) {
+				items.push({
+					file: rel,
+					fileHash,
+					chunks: texts.map((content) => ({ content, hash: FractalIndexer.hashSha256(content) })),
+				})
+			}
+		}
+		return items
+	}
+
+	/**
+	 * Indexes requested tiers incrementally using SHA-256 hashes.
+	 * @param {import('./Embedder.js').Embedder} embedder
+	 * @param {{ force?: boolean }} [opts]
+	 */
+	async indexAll(embedder, opts = { force: false }) {
+		const db = /** @type {any} */ (this._).db || /** @type {any} */ (this._).workspaceDb
+		if (!db) throw new ModelError({ db: 'Database instance is required for FractalIndexer' })
+
+		const vault = await VaultContext.detect(db, '.')
+		const kbDir = vault.getKbDir()
+		const files = await this._scanFiles(db, '.')
+		const tiers = this.tier === 'all' ? ['L0', 'L1', 'L2'] : [this.tier]
+		/** @type {Record<string, { indexed: number, cached: number }>} */
+		const summary = {}
+
+		for (const tier of /** @type {Array<'L0'|'L1'|'L2'>} */ (tiers)) {
+			summary[tier] = await this._indexTier(db, kbDir, tier, files, embedder, Boolean(opts.force))
+		}
+
+		return { kbDir, vault: vault.isActive(), tiers: summary }
+	}
+
+	/**
+	 * Indexes a single tier and skips unchanged files via SHA-256 cache.
+	 * @param {any} db
+	 * @param {string} kbDir
+	 * @param {'L0'|'L1'|'L2'} tier
+	 * @param {string[]} files
+	 * @param {import('./Embedder.js').Embedder} embedder
+	 * @param {boolean} force
+	 */
+	async _indexTier(db, kbDir, tier, files, embedder, force) {
+		const items = await this._collectTierItems(db, files, tier)
+		if (items.length === 0) return { indexed: 0, cached: 0 }
+
+		const indexPath = `${kbDir}/${tier}/index.bin`
+		const cachePath = `${kbDir}/${tier}/index.cache.json`
+		const oldCache = await this._loadCache(db, cachePath)
+		const newCache = new IndexCacheModel()
+
+		let needsRebuild =
+			force || !(await db.statDocument(indexPath).catch(() => ({ exists: false }))).exists
+		for (const item of items) {
+			newCache.setHashes(item.file, [item.fileHash])
+			if (!oldCache.isUnchanged(item.file, [item.fileHash])) needsRebuild = true
+		}
+		if (!needsRebuild) return { indexed: 0, cached: items.length }
+
+		const allTexts = items.flatMap((it) => it.chunks.map((c) => c.content))
+		const vectors = await embedder.embedBatch(allTexts, { type: 'passage' })
+		const dim = vectors[0]?.length || 1024
+		const vdb = new VectorDB({ dim }, { db })
+
+		let idx = 0
+		for (const item of items) {
+			for (const chunk of item.chunks) {
+				vdb.addVector(vectors[idx++], { file: item.file, content: chunk.content, tier })
+			}
+		}
+
+		await vdb.save(indexPath)
+		await db.saveDocument(cachePath, JSON.stringify(newCache.entries, null, 2))
+		return { indexed: items.length, cached: 0 }
+	}
+
+	/**
+	 * @param {any} db
+	 * @param {string} cachePath
+	 * @returns {Promise<IndexCacheModel>}
+	 */
+	async _loadCache(db, cachePath) {
+		const raw = await db.loadDocument(cachePath).catch(() => null)
+		if (!raw) return new IndexCacheModel()
+		try {
+			const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw
+			return new IndexCacheModel(parsed?.entries ? parsed : { entries: parsed })
+		} catch {
+			return new IndexCacheModel()
+		}
+	}
+
+	/**
+	 * Searches a specific tier or cascades across L0 -> L1 -> L2.
+	 * @param {string} query
+	 * @param {import('./Embedder.js').Embedder} embedder
+	 * @param {{ tier?: 'L0'|'L1'|'L2'|'all', limit?: number }} [opts]
+	 */
+	async search(query, embedder, opts = {}) {
+		const db = /** @type {any} */ (this._).db || /** @type {any} */ (this._).workspaceDb
+		if (!db) throw new ModelError({ db: 'Database instance is required for FractalIndexer' })
+
+		const vault = await VaultContext.detect(db, '.')
+		const kbDir = vault.getKbDir()
+		const targetTier = opts.tier || this.tier || 'all'
+		const tiers = targetTier === 'all' ? ['L0', 'L1', 'L2'] : [targetTier]
+		const queryVec = await embedder.embed(query, { type: 'query' })
+
+		const results = []
+		for (const tier of tiers) {
+			const vdb = new VectorDB({}, { db })
+			const loaded = await vdb.load(`${kbDir}/${tier}/index.bin`).catch(() => false)
+			if (!loaded) continue
+			for (const hit of vdb.search(/** @type {number[]} */ (queryVec), opts.limit || 10)) {
+				results.push({ ...hit, tier })
+			}
+		}
+
+		return results.sort((a, b) => a.distance - b.distance).slice(0, opts.limit || 10)
+	}
+}

@@ -86,7 +86,7 @@
     "@nan0web/ui": "workspace:*",
     "@nan0web/ui-cli": "workspace:*",
     "@openrouter/ai-sdk-provider": "^1.5.4",
-    "ai": "^5.0.150",
+    "ai": "^5.0.295",
     "hnswlib-node": "^3.0.0"
   },
   "nan0web": {

@@ -1,12 +1,16 @@
-import { Model, ModelError } from '@nan0web/types'
+import { ModelError } from '@nan0web/types'
+import { EmbeddingProviderModel } from './EmbeddingProviderModel.js'
+import { VaultContext } from './VaultContext.js'
 
 /**
  * Embedder — computes text embeddings via an OpenAI-compatible endpoint.
- * Inherits from Model to follow Model-as-Schema v2.
+ * Inherits from EmbeddingProviderModel to follow Model-as-Schema v2.
  */
-export class Embedder extends Model {
+export class Embedder extends EmbeddingProviderModel {
 	static UI = {
 		errorFetchFailed: 'Embedder fetch failed: {status} {statusText}',
+		errorVaultNonLoopback:
+			'Vault Mode forbids non-loopback embedding URL: {baseURL}. Only localhost or 127.0.0.1 is allowed.',
 		errorServiceUnavailable:
 			'Embedding service is unavailable at {baseURL} ({reason}).\n' +
 			'Start a local OpenAI-compatible server (e.g. LM Studio on http://localhost:1234/v1 or Ollama on http://localhost:11434/v1) ' +
@@ -23,6 +27,12 @@ export class Embedder extends Model {
 		default: 'text-embedding-multilingual-e5-large-instruct',
 	}
 
+	static vault = {
+		help: 'Vault Mode flag — restricts baseURL to loopback addresses',
+		type: 'boolean',
+		default: false,
+	}
+
 	/**
 	 * @param {Partial<Embedder> & { fetch?: typeof globalThis.fetch } | Record<string, any>} [data] Initial state with optional fetch override
 	 * @param {Partial<import('@nan0web/types').ModelOptions>} [options] Model options
@@ -31,13 +41,30 @@ export class Embedder extends Model {
 		// @ts-ignore
 		const { fetch: fetchFn, ...rest } = data
 		super(rest, options)
+		if (!rest.id) {
+			this.id = `openai:${this.model}`
+		}
 		/** @type {string} API root without slash */ this.baseURL = String(this.baseURL).replace(
 			/\/$/,
 			''
 		)
 		/** @type {string} Target embedding model ID */ this.model
+		/** @type {boolean} Vault Mode loopback guard */ this.vault = Boolean(this.vault)
 		/** @type {typeof globalThis.fetch} Fetch platform override */
 		this._fetch = fetchFn || globalThis.fetch.bind(globalThis)
+	}
+
+	/**
+	 * Ensures baseURL is a loopback address when Vault Mode is active.
+	 */
+	assertLoopback() {
+		const isVault = this.vault || Boolean(globalThis.process?.env?.NAN0_VAULT_ROOT)
+		if (isVault && !VaultContext.isLoopbackUrl(this.baseURL)) {
+			throw new ModelError({
+				api: Embedder.UI.errorVaultNonLoopback.replaceAll('{baseURL}', this.baseURL),
+				$baseURL: this.baseURL,
+			})
+		}
 	}
 
 	/**
@@ -66,6 +93,7 @@ export class Embedder extends Model {
 	 * @returns {Promise<void>}
 	 */
 	async checkAvailability() {
+		this.assertLoopback()
 		let response
 		try {
 			const signal =
@@ -105,6 +133,7 @@ export class Embedder extends Model {
 	 * @returns {Promise<number[][]>}
 	 */
 	async embedBatch(texts, opts) {
+		this.assertLoopback()
 		if (texts.length === 0) return []
 		const prefixed = this.prefixInput(texts, opts)
 		let response

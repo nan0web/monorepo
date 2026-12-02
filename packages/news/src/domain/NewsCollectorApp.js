@@ -2,6 +2,8 @@ import { ModelAsApp } from '@nan0web/ui'
 import { result, show } from '@nan0web/ui'
 import { NewsCollectorConfig } from './NewsCollectorConfig.js'
 import { NewsArticle } from './NewsArticle.js'
+import { MatrixLoader } from './MatrixLoader.js'
+import { SemanticRouter } from './SemanticRouter.js'
 
 /**
  * CnAI News Collector - Main Application Model (OLMUI).
@@ -57,6 +59,12 @@ export class NewsCollectorApp extends ModelAsApp {
 		alias: 'c',
 	}
 
+	static semantic = {
+		help: 'Filter articles through SemanticRouter matrix',
+		type: 'boolean',
+		default: false,
+	}
+
 	static help = {
 		help: 'Show this help message',
 		default: false,
@@ -70,6 +78,11 @@ export class NewsCollectorApp extends ModelAsApp {
 	constructor(data = {}, options = {}) {
 		super(data, options)
 		Object.assign(this, data)
+		const opts = /** @type {any} */ (options)
+		/** @type {SemanticRouter | null} Optional semantic router instance */
+		this.$router = opts.router || null
+		/** @type {import('@nan0web/ai').EmbeddingProviderModel | null} Optional embedding provider */
+		this.$provider = opts.provider || null
 	}
 
 	/**
@@ -121,6 +134,14 @@ export class NewsCollectorApp extends ModelAsApp {
 					t(NewsCollectorApp.UI.noArticlesFoundForKeyword, { keyword: config.keyword }),
 					'warn'
 				)
+				return result({ ok: true, code: 200, data: [] })
+			}
+		}
+
+		if (this.semantic || this.$router) {
+			articles = await this._filterBySemantics(articles)
+			if (articles.length === 0) {
+				yield show(t(NewsCollectorApp.UI.noArticlesFound), 'warn')
 				return result({ ok: true, code: 200, data: [] })
 			}
 		}
@@ -391,6 +412,7 @@ export class NewsCollectorApp extends ModelAsApp {
 					score: Math.max(10, 500 - index * 10),
 					published: item.date_published || new Date().toISOString(),
 					keywords: [...new Set(['Reddit', ...this._extractKeywords(item.title)])],
+					blocks: [item.title, item.content_text || item.summary || ''].filter(Boolean),
 				})
 		)
 	}
@@ -485,6 +507,37 @@ export class NewsCollectorApp extends ModelAsApp {
 		])
 		const extracted = words.filter((w) => w.length > 2 && !stopwords.has(w))
 		return [...new Set(extracted)]
+	}
+
+	/**
+	 * Filter articles through SemanticRouter when enabled.
+	 * @private
+	 * @param {NewsArticle[]} articles
+	 * @returns {Promise<NewsArticle[]>}
+	 */
+	async _filterBySemantics(articles) {
+		const router = this._resolveRouter()
+		if (!router) return articles
+		const accepted = []
+		for (const article of articles) {
+			const log = await router.route(article)
+			if (log.decision === 'accepted') {
+				accepted.push(article)
+			}
+		}
+		return accepted
+	}
+
+	/**
+	 * @private
+	 * @returns {SemanticRouter | null}
+	 */
+	_resolveRouter() {
+		if (this.$router) return this.$router
+		const db = this.$db || this._.db
+		if (!db || !this.$provider) return null
+		const loader = new MatrixLoader({ db, provider: this.$provider })
+		return new SemanticRouter({ db, provider: this.$provider, loader })
 	}
 
 	/**

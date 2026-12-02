@@ -1,6 +1,8 @@
 ---
-description: Архітектурне ядро ШІ для екосистеми NaN0Web (LLM provider abstraction)
-tags: [ai, core, node, llm]
+description: Архітектурне ядро ШІ для екосистеми NaN0Web (LLM provider abstraction, векторний пошук, MCP).
+category: devtools
+status: active
+tags: [ai, core, node, llm, mcp]
 ---
 
 # 🏗️ Architecture: @nan0web/ai

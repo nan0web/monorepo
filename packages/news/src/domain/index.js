@@ -1,3 +1,7 @@
 export { NewsCollectorApp } from './NewsCollectorApp.js'
 export { NewsArticle } from './NewsArticle.js'
 export { NewsCollectorConfig } from './NewsCollectorConfig.js'
+export { MatrixNodeModel } from './MatrixNodeModel.js'
+export { MatrixLoader, hashText } from './MatrixLoader.js'
+export { SemanticRouter, cosineSimilarity, normalizeSimilarity } from './SemanticRouter.js'
+export { SemanticRoutingLogModel } from './SemanticRoutingLogModel.js'

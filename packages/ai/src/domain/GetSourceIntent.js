@@ -58,15 +58,22 @@ export class GetSourceIntent extends ModelAsApp {
 
 		const filePath = this.path
 		const version = this.version
-		const db = new DBFS({ root: workspaceRoot || process.cwd() })
+		const rootDir = workspaceRoot || process.cwd()
+		const db = new DBFS({ root: rootDir })
+		const { VaultContext } = await import('./VaultContext.js')
+		const vault = await VaultContext.detect(db, rootDir)
 
 		let resolvedPath = filePath
 		if (filePath.startsWith('@')) {
-			// 1. Setup global store mount
-			const storeDir = path.join(os.homedir(), '.nan0web/store')
-			db.mount('store', new DBFS({ root: storeDir }))
-
-			const stores = ['/store/nan0web_store.csv', '/store/nan0web_store.local.csv']
+			const stores = []
+			if (vault.isActive()) {
+				db.mount('store', new DBFS({ root: path.join(rootDir, vault.getStoreDir()) }))
+				stores.push('/store/nan0web_store.csv', '/store/nan0web_store.local.csv')
+			} else {
+				const storeDir = path.join(os.homedir(), '.nan0web/store')
+				db.mount('store', new DBFS({ root: storeDir }))
+				stores.push('/store/nan0web_store.csv', '/store/nan0web_store.local.csv')
+			}
 			let allRows = []
 			for (const s of stores) {
 				const rows = await db.loadDocumentAs('.csv', s).catch(() => null)
