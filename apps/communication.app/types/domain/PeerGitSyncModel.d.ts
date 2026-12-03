@@ -18,12 +18,13 @@ export class PeerGitSyncModel extends ModelAsApp {
     };
     /**
      * @param {Partial<PeerGitSyncModel>} [data]
-     * @param {Partial<import('@nan0web/types').ModelOptions>} [options]
+     * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
      */
-    constructor(data?: Partial<PeerGitSyncModel>, options?: Partial<import("@nan0web/types").ModelOptions>);
+    constructor(data?: Partial<PeerGitSyncModel>, options?: Partial<import("@nan0web/ui").ModelAsAppOptions>);
     /** @type {string} Repository base URI */ repo: string;
     /** @type {string} Commit batching mode */ batchMode: string;
     /** @type {string} Document merge policy */ mergePolicy: string;
+    /** @type {any} Optional Git transport port */ $git: any;
     /**
      * Records a peer message commit into refs/heads/peers/<soulId> without conflicts.
      * @param {{ soulId: string, messageUri: string }} input
@@ -43,5 +44,21 @@ export class PeerGitSyncModel extends ModelAsApp {
     getSyncState(): Promise<{
         branches: Record<string, string[]>;
     }>;
+    /**
+     * Commits and pushes a message file via injected Git transport (if present).
+     * @param {{ uri: string, author: string }} input
+     * @returns {Promise<{ pushed: boolean }>}
+     */
+    pushMessage({ uri, author }: {
+        uri: string;
+        author: string;
+    }): Promise<{
+        pushed: boolean;
+    }>;
+    /**
+     * Fetches and pulls remote updates via injected Git transport (if present).
+     * @returns {Promise<string[]>} Newly pulled .md file URIs
+     */
+    pullUpdates(): Promise<string[]>;
 }
 import { ModelAsApp } from '@nan0web/ui';

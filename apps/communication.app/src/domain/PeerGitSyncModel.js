@@ -38,13 +38,14 @@ export class PeerGitSyncModel extends ModelAsApp {
 
 	/**
 	 * @param {Partial<PeerGitSyncModel>} [data]
-	 * @param {Partial<import('@nan0web/types').ModelOptions>} [options]
+	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
 	 */
 	constructor(data = {}, options = {}) {
 		super(data, options)
 		/** @type {string} Repository base URI */ this.repo
 		/** @type {string} Commit batching mode */ this.batchMode
 		/** @type {string} Document merge policy */ this.mergePolicy
+		/** @type {any} Optional Git transport port */ this.$git = options.git || null
 	}
 
 	/**
@@ -80,5 +81,25 @@ export class PeerGitSyncModel extends ModelAsApp {
 	async getSyncState() {
 		const stateUri = this.$db.normalize(this.repo, '.sync-state')
 		return (await this.$db.loadDocument(stateUri, null)) || { branches: {} }
+	}
+
+	/**
+	 * Commits and pushes a message file via injected Git transport (if present).
+	 * @param {{ uri: string, author: string }} input
+	 * @returns {Promise<{ pushed: boolean }>}
+	 */
+	async pushMessage({ uri, author }) {
+		if (!this.$git) return { pushed: false }
+		await this.$git.commitAndPush(uri, `chat: message from ${author}`)
+		return { pushed: true }
+	}
+
+	/**
+	 * Fetches and pulls remote updates via injected Git transport (if present).
+	 * @returns {Promise<string[]>} Newly pulled .md file URIs
+	 */
+	async pullUpdates() {
+		if (!this.$git) return []
+		return await this.$git.fetchAndPullRebase()
 	}
 }
