@@ -87,24 +87,34 @@ export class ChatRepoModel extends ModelAsApp {
 	}
 
 	/**
-	 * Sends and persists a message in chat/YYYY/MM/DD/<ts>-<peer>.md and updates README.md.
-	 * @param {{ author: string, text: string, timestamp?: string }} input
+	 * Sends and persists a message in chat/YYYY/MM/DD/<ts>-<peer>.md and optionally updates README.md.
+	 * @param {{ author: string, text: string, timestamp?: string, skipIndex?: boolean }} input
 	 * @returns {Promise<{ uri: string, filename: string, author: string, timestamp: string, text: string }>}
 	 */
 	async sendMessage(input) {
-		const { author, text, timestamp = new Date().toISOString() } = input || {}
+		const { author, text, timestamp = new Date().toISOString(), skipIndex = false } = input || {}
 		if (!author || !text) {
 			throw new ModelError({ message: this._.t(ChatRepoModel.UI.errorAuthorTextRequired) })
 		}
 		const [datePart, timePart = '00:00:00.000Z'] = String(timestamp).split('T')
 		const [year, month, day] = datePart.split('-')
 		const tsSlug = timePart.replace(/[:.]/g, '').replace(/Z$/, '')
-		const filename = `${tsSlug}-${slugifyAuthor(author)}.md`
+		const baseName = `${tsSlug}-${slugifyAuthor(author)}`
 		const dayDir = this.$db.normalize(this.repo, 'chat', year, month, day)
-		const uri = this.$db.normalize(dayDir, filename)
+
+		let filename = `${baseName}.md`
+		let uri = this.$db.normalize(dayDir, filename)
+		let seq = 1
+		while (await this.$db.loadDocument(uri, null)) {
+			filename = `${baseName}-${seq}.md`
+			uri = this.$db.normalize(dayDir, filename)
+			seq += 1
+		}
 
 		await this.$db.saveDocument(uri, formatMessageMarkdown({ author, timestamp, text }))
-		await this.#appendDayIndex(dayDir, { filename, author, timestamp })
+		if (!skipIndex) {
+			await this.#appendDayIndex(dayDir, { filename, author, timestamp })
+		}
 
 		return { uri, filename, author, timestamp, text }
 	}

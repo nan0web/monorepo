@@ -9,4 +9,5 @@ export {
 	ViewCommand,
 	CrystallizeCommand,
 	SyncCommand,
+	WatchCommand,
 } from './domain/CommunicationApp.js'

@@ -3,13 +3,14 @@
  * @file CLI entry point for @nan0web/communication.app (nan0com).
  */
 import { bootstrapApp } from '@nan0web/ui-cli'
-import DBFS from '@nan0web/db-fs'
 import { CommunicationApp } from '../src/domain/CommunicationApp.js'
+import { GitTransport } from '../src/infra/GitTransport.js'
+import { Notifier } from '../src/infra/Notifier.js'
 
-const db = new DBFS({ root: process.cwd() })
-await db.connect()
+const git = new GitTransport()
+const notify = new Notifier()
 
-bootstrapApp(CommunicationApp, { db }).catch((err) => {
+bootstrapApp(CommunicationApp, { root: '.', git, notify }).catch((err) => {
 	console.error(err)
 	process.exit(1)
 })

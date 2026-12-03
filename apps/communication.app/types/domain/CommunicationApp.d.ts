@@ -27,7 +27,11 @@ export class InitCommand extends ModelAsApp {
         help: string;
         default: boolean;
     };
-    constructor(data?: {}, options?: {});
+    /**
+     * @param {Partial<InitCommand>} [data]
+     * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+     */
+    constructor(data?: Partial<InitCommand>, options?: Partial<import("@nan0web/ui").ModelAsAppOptions>);
     /** @type {string} Contact soulId */ author: string;
     /** @type {string} 7iOS circle */ circle: string;
     /** @type {boolean} Bootstrap Day 1 tree */ bootstrap: boolean;
@@ -63,12 +67,35 @@ export class SendCommand extends ModelAsApp {
         help: string;
         default: string;
     };
-    constructor(data?: {}, options?: {});
+    static push: {
+        help: string;
+        default: boolean;
+    };
+    static skipIndex: {
+        help: string;
+        default: boolean;
+    };
+    /**
+     * @param {Partial<SendCommand>} [data]
+     * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+     */
+    /**
+     * @param {Partial<ViewCommand>} [data]
+     * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+     */
+    /**
+     * @param {Partial<SyncCommand>} [data]
+     * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+     */
+    constructor(data?: Partial<SyncCommand>, options?: Partial<import("@nan0web/ui").ModelAsAppOptions>);
     /** @type {string} Explicit repository URI */ repo: string;
     /** @type {string} Chat ID for prefix sharding */ chatId: string;
     /** @type {string} Author soulId */ author: string;
     /** @type {string} Message text */ text: string;
     /** @type {string} ISO timestamp */ timestamp: string;
+    /** @type {boolean} Commit and push via Git */ push: boolean;
+    /** @type {boolean} Skip updating README.md index */ skipIndex: boolean;
+    /** @type {any} Optional Git transport port */ $git: any;
     run(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
 }
 /**
@@ -88,11 +115,15 @@ export class ViewCommand extends ModelAsApp {
         help: string;
         default: string;
     };
-    constructor(data?: {}, options?: {});
+    /**
+     * @param {Partial<ViewCommand>} [data]
+     * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+     */
+    constructor(data?: Partial<ViewCommand>, options?: Partial<import("@nan0web/ui").ModelAsAppOptions>);
     /** @type {string} Explicit repository URI */ repo: string;
     /** @type {string} Chat ID for prefix sharding */ chatId: string;
     /** @type {string} Date YYYY-MM-DD */ date: string;
-    run(): AsyncGenerator<never, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
+    run(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
 }
 /**
  * Subcommand: Crystallize a chat message into a document or todo.md.
@@ -114,7 +145,11 @@ export class CrystallizeCommand extends ModelAsApp {
         help: string;
         default: string;
     };
-    constructor(data?: {}, options?: {});
+    /**
+     * @param {Partial<CrystallizeCommand>} [data]
+     * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+     */
+    constructor(data?: Partial<CrystallizeCommand>, options?: Partial<import("@nan0web/ui").ModelAsAppOptions>);
     /** @type {string} Source message URI */ msgUri: string;
     /** @type {string} Target document URI */ targetDocUri: string;
     /** @type {string} Entry kind */ kind: string;
@@ -136,10 +171,76 @@ export class SyncCommand extends ModelAsApp {
         help: string;
         default: string;
     };
-    constructor(data?: {}, options?: {});
+    /**
+     * @param {Partial<SendCommand>} [data]
+     * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+     */
+    /**
+     * @param {Partial<ViewCommand>} [data]
+     * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+     */
+    /**
+     * @param {Partial<SyncCommand>} [data]
+     * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+     */
+    constructor(data?: Partial<SyncCommand>, options?: Partial<import("@nan0web/ui").ModelAsAppOptions>);
     /** @type {string} Explicit repository URI */ repo: string;
     /** @type {string} Chat ID for prefix sharding */ chatId: string;
     run(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
+}
+/**
+ * Subcommand: Poll remote Git repository for new messages and notify.
+ */
+export class WatchCommand extends ModelAsApp {
+    static alias: string;
+    static UI: {
+        watching: string;
+        received: string;
+    };
+    static repo: {
+        help: string;
+        default: string;
+    };
+    static chatId: {
+        help: string;
+        default: string;
+    };
+    static interval: {
+        help: string;
+        default: number;
+    };
+    static once: {
+        help: string;
+        default: boolean;
+    };
+    /**
+     * @param {Partial<WatchCommand>} [data]
+     * @param {Partial<import('@nan0web/ui').ModelAsAppOptions> & { git?: any, notify?: any }} [options]
+     */
+    /**
+     * @param {Partial<SendCommand>} [data]
+     * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+     */
+    /**
+     * @param {Partial<ViewCommand>} [data]
+     * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+     */
+    /**
+     * @param {Partial<SyncCommand>} [data]
+     * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+     */
+    constructor(data?: Partial<SyncCommand>, options?: Partial<import("@nan0web/ui").ModelAsAppOptions>);
+    /** @type {string} Explicit repository URI */ repo: string;
+    /** @type {string} Chat ID for prefix sharding */ chatId: string;
+    /** @type {number} Polling interval in seconds */ interval: number;
+    /** @type {boolean} Run a single poll tick and exit */ once: boolean;
+    /** @type {any} Optional Git transport port */ $git: any;
+    /** @type {any} Optional Notifier port */ $notify: any;
+    /**
+     * Polls remote Git repository and yields received messages.
+     * @returns {AsyncGenerator<import('@nan0web/ui').Intent, any, any>}
+     */
+    run(): AsyncGenerator<import("@nan0web/ui").Intent, any, any>;
 }
 /**
  * Main polymorphic OLMUI application controller for @nan0web/communication.app.
@@ -151,11 +252,15 @@ export class CommunicationApp extends ModelAsApp {
     };
     static command: {
         help: string;
-        options: (typeof InitCommand | typeof SendCommand | typeof ViewCommand | typeof CrystallizeCommand | typeof SyncCommand)[];
+        options: (typeof InitCommand | typeof SendCommand | typeof ViewCommand | typeof CrystallizeCommand | typeof SyncCommand | typeof WatchCommand)[];
         positional: boolean;
         default: typeof ViewCommand;
     };
-    constructor(data?: {}, options?: {});
+    /**
+     * @param {Partial<CommunicationApp>} [data]
+     * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+     */
+    constructor(data?: Partial<CommunicationApp>, options?: Partial<import("@nan0web/ui").ModelAsAppOptions>);
     /** @type {ModelAsApp} Active subcommand instance */ command: ModelAsApp;
     /**
      * Delegates execution polymorphically to the active subcommand model.

@@ -33,14 +33,15 @@ export class ChatRepoModel extends ModelAsApp {
     constructor(data?: Partial<ChatRepoModel>, options?: Partial<import("@nan0web/types").ModelOptions>);
     /** @type {string} Repository base URI */ repo: string;
     /**
-     * Sends and persists a message in chat/YYYY/MM/DD/<ts>-<peer>.md and updates README.md.
-     * @param {{ author: string, text: string, timestamp?: string }} input
+     * Sends and persists a message in chat/YYYY/MM/DD/<ts>-<peer>.md and optionally updates README.md.
+     * @param {{ author: string, text: string, timestamp?: string, skipIndex?: boolean }} input
      * @returns {Promise<{ uri: string, filename: string, author: string, timestamp: string, text: string }>}
      */
     sendMessage(input: {
         author: string;
         text: string;
         timestamp?: string;
+        skipIndex?: boolean;
     }): Promise<{
         uri: string;
         filename: string;

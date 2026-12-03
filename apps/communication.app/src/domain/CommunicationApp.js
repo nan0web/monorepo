@@ -1,6 +1,6 @@
 import { ModelAsApp, show, result } from '@nan0web/ui'
 import { FractalContactBookModel } from './FractalContactBookModel.js'
-import { ChatRepoModel, resolveChatShardUri } from './ChatRepoModel.js'
+import { ChatRepoModel, parseMessageMarkdown, resolveChatShardUri } from './ChatRepoModel.js'
 import { CrystallizeModel } from './CrystallizeModel.js'
 import { PeerGitSyncModel } from './PeerGitSyncModel.js'
 
@@ -22,15 +22,22 @@ function resolveTargetRepo(repo, chatId) {
 export class InitCommand extends ModelAsApp {
 	static alias = 'init'
 	static UI = {
-		initialized: 'Initialized contact {$soulId} in circle {$circle}',
-		bootstrapped: 'Day 1 tree: {$count} files ({$mode})',
+		initialized: 'Initialized contact {soulId} in circle {circle}',
+		bootstrapped: 'Day 1 tree: {count} files ({mode})',
 	}
 	static author = { help: 'Contact soulId', default: '' }
-	static circle = { help: '7iOS circle', default: '7i' }
+	static circle = {
+		help: '7iOS circle (7i, kinship, partner, law, community, service, inbox)',
+		default: '7i',
+	}
 	static bootstrap = { help: 'Bootstrap Day 1 tree from tour/01', default: false }
 	static tourDir = { help: 'Tour template directory', default: 'docs/uk/tour/01' }
 	static dryRun = { help: 'Simulate initialization without writing files', default: false }
 
+	/**
+	 * @param {Partial<InitCommand>} [data]
+	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+	 */
 	constructor(data = {}, options = {}) {
 		super(data, options)
 		/** @type {string} Contact soulId */ this.author
@@ -67,13 +74,27 @@ export class InitCommand extends ModelAsApp {
  */
 export class SendCommand extends ModelAsApp {
 	static alias = 'send'
-	static UI = { sent: 'Message saved: {$uri}' }
+	static UI = { sent: 'Message saved: {uri}' }
 	static repo = { help: 'Explicit repository URI', default: '' }
 	static chatId = { help: 'Chat ID for prefix sharding', default: '' }
 	static author = { help: 'Author soulId', default: '' }
 	static text = { help: 'Message text', default: '' }
 	static timestamp = { help: 'ISO timestamp', default: '' }
+	static push = { help: 'Commit and push via Git', default: true }
+	static skipIndex = { help: 'Skip updating README.md index', default: true }
 
+	/**
+	 * @param {Partial<SendCommand>} [data]
+	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+	 */
+	/**
+	 * @param {Partial<ViewCommand>} [data]
+	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+	 */
+	/**
+	 * @param {Partial<SyncCommand>} [data]
+	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+	 */
 	constructor(data = {}, options = {}) {
 		super(data, options)
 		/** @type {string} Explicit repository URI */ this.repo
@@ -81,19 +102,26 @@ export class SendCommand extends ModelAsApp {
 		/** @type {string} Author soulId */ this.author
 		/** @type {string} Message text */ this.text
 		/** @type {string} ISO timestamp */ this.timestamp
+		/** @type {boolean} Commit and push via Git */ this.push
+		/** @type {boolean} Skip updating README.md index */ this.skipIndex
+		/** @type {any} Optional Git transport port */ this.$git = options.git || null
 	}
 
 	async *run() {
 		const targetRepo = resolveTargetRepo(this.repo, this.chatId)
-		const opts = { db: this.$db }
+		const opts = { db: this.$db, git: this.$git }
 		const chat = new ChatRepoModel({ repo: targetRepo }, opts)
 		const msg = await chat.sendMessage({
 			author: this.author,
 			text: this.text,
 			timestamp: this.timestamp || new Date().toISOString(),
+			skipIndex: Boolean(this.skipIndex),
 		})
 		const sync = new PeerGitSyncModel({ repo: targetRepo }, opts)
 		await sync.recordPeerCommit({ soulId: this.author, messageUri: msg.uri })
+		if (this.push && this.$git) {
+			await sync.pushMessage({ uri: msg.uri, author: this.author })
+		}
 		yield show(this._.t(SendCommand.UI.sent, { uri: msg.uri }), 'success')
 		return result({ ok: true, message: msg })
 	}
@@ -108,6 +136,10 @@ export class ViewCommand extends ModelAsApp {
 	static chatId = { help: 'Chat ID for prefix sharding', default: '' }
 	static date = { help: 'Date YYYY-MM-DD', default: '' }
 
+	/**
+	 * @param {Partial<ViewCommand>} [data]
+	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+	 */
 	constructor(data = {}, options = {}) {
 		super(data, options)
 		/** @type {string} Explicit repository URI */ this.repo
@@ -120,6 +152,13 @@ export class ViewCommand extends ModelAsApp {
 		const chat = new ChatRepoModel({ repo: targetRepo }, { db: this.$db })
 		const dateStr = this.date || new Date().toISOString().slice(0, 10)
 		const messages = await chat.listDay(dateStr)
+		if (messages.length === 0) {
+			yield show(`No messages for ${dateStr}`, 'info')
+		} else {
+			for (const msg of messages) {
+				yield show(`[${msg.timestamp}] ${msg.author}: ${msg.text}`, 'info')
+			}
+		}
 		return result({ ok: true, date: dateStr, messages })
 	}
 }
@@ -129,11 +168,15 @@ export class ViewCommand extends ModelAsApp {
  */
 export class CrystallizeCommand extends ModelAsApp {
 	static alias = 'crystallize'
-	static UI = { crystallized: 'Crystallized into {$targetDocUri}' }
+	static UI = { crystallized: 'Crystallized into {targetDocUri}' }
 	static msgUri = { help: 'Source message URI', default: '' }
 	static targetDocUri = { help: 'Target document URI', default: '' }
 	static kind = { help: 'Entry kind: todo | note', default: 'todo' }
 
+	/**
+	 * @param {Partial<CrystallizeCommand>} [data]
+	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+	 */
 	constructor(data = {}, options = {}) {
 		super(data, options)
 		/** @type {string} Source message URI */ this.msgUri
@@ -158,10 +201,22 @@ export class CrystallizeCommand extends ModelAsApp {
  */
 export class SyncCommand extends ModelAsApp {
 	static alias = 'sync'
-	static UI = { synced: 'Sync state: {$count} peer branches' }
+	static UI = { synced: 'Sync state: {count} peer branches' }
 	static repo = { help: 'Explicit repository URI', default: '' }
 	static chatId = { help: 'Chat ID for prefix sharding', default: '' }
 
+	/**
+	 * @param {Partial<SendCommand>} [data]
+	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+	 */
+	/**
+	 * @param {Partial<ViewCommand>} [data]
+	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+	 */
+	/**
+	 * @param {Partial<SyncCommand>} [data]
+	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+	 */
 	constructor(data = {}, options = {}) {
 		super(data, options)
 		/** @type {string} Explicit repository URI */ this.repo
@@ -179,6 +234,83 @@ export class SyncCommand extends ModelAsApp {
 }
 
 /**
+ * Subcommand: Poll remote Git repository for new messages and notify.
+ */
+export class WatchCommand extends ModelAsApp {
+	static alias = 'watch'
+	static UI = {
+		watching: 'Watching {repo} every {interval}s...',
+		received: '[{author}] {text}',
+	}
+	static repo = { help: 'Explicit repository URI', default: '.' }
+	static chatId = { help: 'Chat ID for prefix sharding', default: '' }
+	static interval = { help: 'Polling interval in seconds (10-15 recommended)', default: 12 }
+	static once = { help: 'Run a single poll tick and exit', default: false }
+
+	/**
+	 * @param {Partial<WatchCommand>} [data]
+	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions> & { git?: any, notify?: any }} [options]
+	 */
+	/**
+	 * @param {Partial<SendCommand>} [data]
+	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+	 */
+	/**
+	 * @param {Partial<ViewCommand>} [data]
+	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+	 */
+	/**
+	 * @param {Partial<SyncCommand>} [data]
+	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+	 */
+	constructor(data = {}, options = {}) {
+		super(data, options)
+		/** @type {string} Explicit repository URI */ this.repo
+		/** @type {string} Chat ID for prefix sharding */ this.chatId
+		/** @type {number} Polling interval in seconds */ this.interval
+		/** @type {boolean} Run a single poll tick and exit */ this.once
+		/** @type {any} Optional Git transport port */ this.$git = options.git || null
+		/** @type {any} Optional Notifier port */ this.$notify = options.notify || null
+	}
+
+	/**
+	 * Polls remote Git repository and yields received messages.
+	 * @returns {AsyncGenerator<import('@nan0web/ui').Intent, any, any>}
+	 */
+	async *run() {
+		const targetRepo = resolveTargetRepo(this.repo, this.chatId)
+		const sync = new PeerGitSyncModel({ repo: targetRepo }, { db: this.$db, git: this.$git })
+		yield show(this._.t(WatchCommand.UI.watching, { repo: targetRepo, interval: this.interval }), 'info')
+
+		const received = []
+		do {
+			const newFiles = await sync.pullUpdates()
+			for (const uri of newFiles) {
+				const raw = await this.$db.loadDocument(uri, '')
+				const parsed = parseMessageMarkdown(String(raw))
+				const item = { uri, ...parsed }
+				received.push(item)
+				yield show(this._.t(WatchCommand.UI.received, {
+					author: parsed.author || 'peer',
+					text: parsed.text || uri,
+				}), 'success')
+				if (this.$notify) {
+					await this.$notify.notify({
+						title: parsed.author || 'New message',
+						body: parsed.text || uri,
+					})
+				}
+			}
+			if (!this.once) {
+				await new Promise((r) => setTimeout(r, Number(this.interval || 12) * 1000))
+			}
+		} while (!this.once)
+
+		return result({ ok: true, received })
+	}
+}
+
+/**
  * Main polymorphic OLMUI application controller for @nan0web/communication.app.
  */
 export class CommunicationApp extends ModelAsApp {
@@ -187,11 +319,15 @@ export class CommunicationApp extends ModelAsApp {
 
 	static command = {
 		help: 'Command to execute',
-		options: [InitCommand, SendCommand, ViewCommand, CrystallizeCommand, SyncCommand],
+		options: [InitCommand, SendCommand, ViewCommand, CrystallizeCommand, SyncCommand, WatchCommand],
 		positional: true,
 		default: ViewCommand,
 	}
 
+	/**
+	 * @param {Partial<CommunicationApp>} [data]
+	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+	 */
 	constructor(data = {}, options = {}) {
 		super(data, options)
 		/** @type {ModelAsApp} Active subcommand instance */ this.command
