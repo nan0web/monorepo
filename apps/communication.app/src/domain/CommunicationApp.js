@@ -1,4 +1,4 @@
-import { ModelAsApp, show, result } from '@nan0web/ui'
+import { ModelAsApp, show, result, progress } from '@nan0web/ui'
 import { FractalContactBookModel } from './FractalContactBookModel.js'
 import { ChatRepoModel, parseMessageMarkdown, resolveChatShardUri } from './ChatRepoModel.js'
 import { CrystallizeModel } from './CrystallizeModel.js'
@@ -240,12 +240,20 @@ export class WatchCommand extends ModelAsApp {
 	static alias = 'watch'
 	static UI = {
 		watching: 'Watching {repo} every {interval}s...',
-		received: '[{author}] {text}',
+		fetching: 'Fetching {repo}...',
+		waiting: 'Waiting {interval}s (last check {time})...',
+		upToDate: 'Up to date ({time})',
+		received: '[{time}] {author}: {text}',
+		syncWarning: 'Sync warning: {message}',
 	}
 	static repo = { help: 'Explicit repository URI', default: '.' }
 	static chatId = { help: 'Chat ID for prefix sharding', default: '' }
 	static interval = { help: 'Polling interval in seconds (10-15 recommended)', default: 12 }
 	static once = { help: 'Run a single poll tick and exit', default: false }
+	static maxTicks = { help: 'Maximum polling ticks (0 = unlimited)', default: 0 }
+	static limit = { help: 'Initial history messages count', default: 10 }
+	static author = { help: 'Current user author name for highlighting own messages', default: '' }
+	static color = { help: 'Colorize author names in terminal', default: true }
 
 	/**
 	 * @param {Partial<WatchCommand>} [data]
@@ -269,8 +277,159 @@ export class WatchCommand extends ModelAsApp {
 		/** @type {string} Chat ID for prefix sharding */ this.chatId
 		/** @type {number} Polling interval in seconds */ this.interval
 		/** @type {boolean} Run a single poll tick and exit */ this.once
+		/** @type {number} Maximum polling ticks */ this.maxTicks
+		/** @type {number} Initial history messages count */ this.limit
+		/** @type {string} Current user author name */ this.author
+		/** @type {boolean} Colorize author names in terminal */ this.color
 		/** @type {any} Optional Git transport port */ this.$git = options.git || null
 		/** @type {any} Optional Notifier port */ this.$notify = options.notify || null
+	}
+
+	/**
+	 * Formats a sync error into a concise, actionable warning message.
+	 * @param {any} err
+	 * @returns {string}
+	 */
+	#formatSyncWarning(err) {
+		const msg = String(err?.message || 'Sync failed').split('\n')[0]
+		if (err?.hint && !msg.includes(err.hint)) {
+			return `${msg} (${err.hint})`
+		}
+		return msg
+	}
+
+	/**
+	 * Formats ISO timestamp into HH:MM.
+	 * @param {string} [timestamp]
+	 * @returns {string}
+	 */
+	#formatTime(timestamp) {
+		const match = String(timestamp || '').match(/T(\d{2}:\d{2})/)
+		if (match) return match[1]
+		return new Date().toTimeString().slice(0, 5)
+	}
+
+	/**
+	 * Applies a deterministic ANSI color to an author name.
+	 * @param {string} author
+	 * @returns {string}
+	 */
+	#colorizeAuthor(author) {
+		if (!this.color) return author
+		const palette = ['\x1b[36m', '\x1b[32m', '\x1b[33m', '\x1b[35m', '\x1b[34m', '\x1b[96m']
+		let hash = 0
+		for (let i = 0; i < author.length; i += 1) {
+			hash = (hash * 31 + author.charCodeAt(i)) >>> 0
+		}
+		const code = palette[hash % palette.length]
+		return `${code}${author}\x1b[0m`
+	}
+
+	/**
+	 * Formats a message line with visual separation for own vs peer messages.
+	 * @param {{ time: string, author: string, text: string }} msg
+	 * @returns {{ line: string, level: 'info' | 'success' }}
+	 */
+	#formatMessageLine({ time, author, text }) {
+		const isOwn = Boolean(this.author && author === this.author)
+		const prefix = isOwn ? '  → ' : '◀ '
+		const displayAuthor = this.#colorizeAuthor(author)
+		const body = this._.t(WatchCommand.UI.received, { time, author: displayAuthor, text })
+		return {
+			line: `\n${prefix}${body}`,
+			level: isOwn ? 'info' : 'success',
+		}
+	}
+
+	/**
+	 * Yields initial history messages for today without triggering OS notifications.
+	 * @param {ChatRepoModel} chat
+	 * @param {Set<string>} seen
+	 */
+	async *#showInitialHistory(chat, seen) {
+		const today = new Date().toISOString().slice(0, 10)
+		const messages = await chat.listDay(today)
+		for (const msg of messages) {
+			seen.add(msg.uri)
+		}
+		const maxHistory = Math.max(0, Number(this.limit ?? 10))
+		const slice = maxHistory > 0 ? messages.slice(-maxHistory) : []
+		for (const msg of slice) {
+			const { line, level } = this.#formatMessageLine({
+				time: this.#formatTime(msg.timestamp),
+				author: msg.author || 'peer',
+				text: msg.text || msg.uri,
+			})
+			yield show(line, level)
+		}
+	}
+
+	/**
+	 * Loads, yields, and notifies newly pulled messages.
+	 * @param {string[]} newFiles
+	 * @param {any[]} received
+	 * @param {Set<string>} seen
+	 */
+	async *#deliverMessages(newFiles, received, seen) {
+		for (const uri of newFiles) {
+			if (seen.has(uri)) continue
+			seen.add(uri)
+			const raw = await this.$db.loadDocument(uri, '')
+			const parsed = parseMessageMarkdown(String(raw))
+			received.push({ uri, ...parsed })
+			const { line, level } = this.#formatMessageLine({
+				time: this.#formatTime(parsed.timestamp),
+				author: parsed.author || 'peer',
+				text: parsed.text || uri,
+			})
+			yield show(line, level)
+			if (this.$notify) {
+				await this.$notify.notify({
+					title: parsed.author || 'New message',
+					body: parsed.text || uri,
+				})
+			}
+		}
+	}
+
+	/**
+	 * Yields any new local messages not yet seen in the stream.
+	 * @param {ChatRepoModel} chat
+	 * @param {any[]} received
+	 * @param {Set<string>} seen
+	 */
+	async *#deliverLocalMessages(chat, received, seen) {
+		const today = new Date().toISOString().slice(0, 10)
+		const messages = await chat.listDay(today)
+		for (const msg of messages) {
+			if (seen.has(msg.uri)) continue
+			seen.add(msg.uri)
+			received.push(msg)
+			const { line, level } = this.#formatMessageLine({
+				time: this.#formatTime(msg.timestamp),
+				author: msg.author || 'me',
+				text: msg.text || msg.uri,
+			})
+			yield show(line, level)
+		}
+	}
+
+	/**
+	 * Waits between poll ticks while updating spinner countdown every second.
+	 * @param {string} now
+	 */
+	async *#waitWithCountdown(now) {
+		let remainingMs = Math.max(0, Number(this.interval || 12) * 1000)
+		while (remainingMs > 0) {
+			const sec = Math.ceil(remainingMs / 1000)
+			yield progress(this._.t(WatchCommand.UI.waiting, { interval: sec, time: now }), 0, {
+				type: 'spinner',
+				id: 'watch',
+			})
+			const step = Math.min(1000, remainingMs)
+			await new Promise((r) => setTimeout(r, step))
+			remainingMs -= step
+		}
 	}
 
 	/**
@@ -279,33 +438,55 @@ export class WatchCommand extends ModelAsApp {
 	 */
 	async *run() {
 		const targetRepo = resolveTargetRepo(this.repo, this.chatId)
+		const chat = new ChatRepoModel({ repo: targetRepo }, { db: this.$db })
 		const sync = new PeerGitSyncModel({ repo: targetRepo }, { db: this.$db, git: this.$git })
 		yield show(this._.t(WatchCommand.UI.watching, { repo: targetRepo, interval: this.interval }), 'info')
 
-		const received = []
-		do {
-			const newFiles = await sync.pullUpdates()
-			for (const uri of newFiles) {
-				const raw = await this.$db.loadDocument(uri, '')
-				const parsed = parseMessageMarkdown(String(raw))
-				const item = { uri, ...parsed }
-				received.push(item)
-				yield show(this._.t(WatchCommand.UI.received, {
-					author: parsed.author || 'peer',
-					text: parsed.text || uri,
-				}), 'success')
-				if (this.$notify) {
-					await this.$notify.notify({
-						title: parsed.author || 'New message',
-						body: parsed.text || uri,
-					})
-				}
-			}
-			if (!this.once) {
-				await new Promise((r) => setTimeout(r, Number(this.interval || 12) * 1000))
-			}
-		} while (!this.once)
+		const seen = new Set()
+		yield* this.#showInitialHistory(chat, seen)
+		yield show('', 'info')
 
+		const received = []
+		const limit = this.once ? 1 : Number(this.maxTicks || 0)
+		let ticks = 0
+		/** @type {any} */
+		let lastError = null
+
+		while (limit === 0 || ticks < limit) {
+			ticks += 1
+			const now = new Date().toTimeString().slice(0, 8)
+			yield progress(this._.t(WatchCommand.UI.fetching, { repo: targetRepo }), 0, { type: 'spinner', id: 'watch' })
+			try {
+				const newFiles = await sync.pullUpdates()
+				lastError = null
+				if (newFiles.length > 0) {
+					yield progress('', 0, { type: 'spinner', stop: 'success', id: 'watch' })
+					yield* this.#deliverMessages(newFiles, received, seen)
+					yield show('', 'info')
+				}
+				yield* this.#deliverLocalMessages(chat, received, seen)
+				if (newFiles.length === 0 && limit > 0 && ticks >= limit) {
+					yield progress(this._.t(WatchCommand.UI.upToDate, { time: now }), 0, { type: 'spinner', stop: 'success', id: 'watch' })
+				}
+			} catch (err) {
+				lastError = err
+				yield progress('', 0, { type: 'spinner', stop: true, id: 'watch' })
+				yield show(this._.t(WatchCommand.UI.syncWarning, { message: this.#formatSyncWarning(err) }), 'warn')
+			}
+			if (limit === 0 || ticks < limit) {
+				yield* this.#waitWithCountdown(now)
+			}
+		}
+
+		if (this.once && lastError) {
+			return result({
+				ok: false,
+				error: String(lastError?.message || 'Sync failed'),
+				code: lastError?.code || 'SYNC_ERROR',
+				hint: lastError?.hint || '',
+				received,
+			})
+		}
 		return result({ ok: true, received })
 	}
 }
