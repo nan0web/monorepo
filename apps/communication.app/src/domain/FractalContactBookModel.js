@@ -2,17 +2,6 @@ import { ModelError } from '@nan0web/types'
 import { ModelAsApp } from '@nan0web/ui'
 
 /** @type {readonly string[]} */
-export const CANONICAL_CIRCLES = [
-	'7i',
-	'kinship',
-	'partner',
-	'law',
-	'community',
-	'service',
-	'inbox',
-]
-
-/** @type {readonly string[]} */
 const DAY_ONE_FILES = [
 	'i/README.md',
 	'we/7i/family/todo.md',
@@ -34,19 +23,33 @@ function toSlug(soulId) {
 }
 
 /**
+ * Normalizes a list of circle identifiers into unique non-empty slugs.
+ * @param {string[] | string} input
+ * @returns {string[]}
+ */
+function normalizeCircles(input) {
+	const raw = Array.isArray(input) ? input : String(input || '').split(',')
+	return Array.from(new Set(raw.map((c) => toSlug(c)).filter(Boolean)))
+}
+
+/**
  * Fractal contact book for 7iOS we/ circles and Triad project governance.
  */
 export class FractalContactBookModel extends ModelAsApp {
+	static CIRCLES_URI = 'we/circles'
+
 	static UI = {
 		errorNoDb: 'Database instance ($db) is required',
 		errorInvalidCircle: 'Invalid circle: must be one of configured we/ circles',
+		errorEmptyCircles: 'At least one we/ circle must be configured',
+		errorCircleNotFound: 'Circle not found in configured we/ circles',
 		errorInvalidSoulId: 'soulId is required',
 		errorTriadRule: 'Triad rule violation: partner project requires at least 3 core members',
 	}
 
 	static circles = {
-		help: 'Allowed we/ circles (overridable via index config or model options)',
-		default: CANONICAL_CIRCLES,
+		help: 'Allowed we/ circles (overridable via $db config or model options)',
+		default: ['7i', 'kinship', 'partner', 'law', 'community', 'service', 'inbox'],
 	}
 
 	/**
@@ -59,17 +62,73 @@ export class FractalContactBookModel extends ModelAsApp {
 	}
 
 	/**
-	 * Resolves active we/ circles from root index document or model options.
+	 * Resolves active we/ circles from $db config (we/circles or index) or model options.
 	 * @returns {Promise<string[]>}
 	 */
 	async resolveCircles() {
-		const rootIndex = await this.$db.loadDocument('index', null)
-		if (Array.isArray(rootIndex?.circles) && rootIndex.circles.length > 0) {
-			return rootIndex.circles.map(String)
+		if (this.$db) {
+			const circlesDoc = await this.$db.loadDocument(FractalContactBookModel.CIRCLES_URI, null)
+			const fromDoc = Array.isArray(circlesDoc) ? circlesDoc : circlesDoc?.circles
+			if (Array.isArray(fromDoc) && fromDoc.length > 0) {
+				return normalizeCircles(fromDoc)
+			}
+			const rootIndex = await this.$db.loadDocument('index', null)
+			if (Array.isArray(rootIndex?.circles) && rootIndex.circles.length > 0) {
+				return normalizeCircles(rootIndex.circles)
+			}
 		}
-		return Array.isArray(this.circles) && this.circles.length > 0
-			? this.circles.map(String)
-			: [...CANONICAL_CIRCLES]
+		const fromModel = normalizeCircles(this.circles)
+		if (fromModel.length > 0) {
+			return fromModel
+		}
+		return [...FractalContactBookModel.circles.default]
+	}
+
+	/**
+	 * Persists the configured list of we/ circles into $db.
+	 * @param {string[] | string} circles
+	 * @returns {Promise<string[]>}
+	 */
+	async setCircles(circles) {
+		const normalized = normalizeCircles(circles)
+		if (normalized.length === 0) {
+			throw new ModelError({ circles: FractalContactBookModel.UI.errorEmptyCircles })
+		}
+		this.circles = normalized
+		if (this.$db) {
+			await this.$db.saveDocument(FractalContactBookModel.CIRCLES_URI, { circles: normalized })
+		}
+		return normalized
+	}
+
+	/**
+	 * Adds a new circle to the data-driven we/ configuration in $db.
+	 * @param {string} circle
+	 * @returns {Promise<{ circle: string, circles: string[] }>}
+	 */
+	async addCircle(circle) {
+		const slug = toSlug(circle)
+		if (!slug) {
+			throw new ModelError({ circle: FractalContactBookModel.UI.errorInvalidCircle })
+		}
+		const current = await this.resolveCircles()
+		const updated = await this.setCircles([...current, slug])
+		return { circle: slug, circles: updated }
+	}
+
+	/**
+	 * Removes an existing circle from the data-driven we/ configuration in $db.
+	 * @param {string} circle
+	 * @returns {Promise<{ circle: string, circles: string[] }>}
+	 */
+	async removeCircle(circle) {
+		const slug = toSlug(circle)
+		const current = await this.resolveCircles()
+		if (!current.includes(slug)) {
+			throw new ModelError({ circle: `${FractalContactBookModel.UI.errorCircleNotFound}: ${circle}` })
+		}
+		const updated = await this.setCircles(current.filter((c) => c !== slug))
+		return { circle: slug, circles: updated }
 	}
 
 	/**
