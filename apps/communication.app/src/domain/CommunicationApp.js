@@ -27,9 +27,10 @@ export class InitCommand extends ModelAsApp {
 	}
 	static author = { help: 'Contact soulId', default: '' }
 	static circle = {
-		help: '7iOS circle (7i, kinship, partner, law, community, service, inbox)',
+		help: 'Target we/ circle (configured via circles command or $db)',
 		default: '7i',
 	}
+	static circles = { help: 'Custom comma-separated we/ circles', default: '' }
 	static bootstrap = { help: 'Bootstrap Day 1 tree from tour/01', default: false }
 	static tourDir = { help: 'Tour template directory', default: 'docs/uk/tour/01' }
 	static dryRun = { help: 'Simulate initialization without writing files', default: false }
@@ -41,7 +42,8 @@ export class InitCommand extends ModelAsApp {
 	constructor(data = {}, options = {}) {
 		super(data, options)
 		/** @type {string} Contact soulId */ this.author
-		/** @type {string} 7iOS circle */ this.circle
+		/** @type {string} Target we/ circle */ this.circle
+		/** @type {string} Custom comma-separated we/ circles */ this.circles
 		/** @type {boolean} Bootstrap Day 1 tree */ this.bootstrap
 		/** @type {string} Tour template directory */ this.tourDir
 		/** @type {boolean} Dry run mode */ this.dryRun
@@ -49,6 +51,9 @@ export class InitCommand extends ModelAsApp {
 
 	async *run() {
 		const book = new FractalContactBookModel({}, { db: this.$db })
+		if (this.circles && !this.dryRun) {
+			await book.setCircles(this.circles)
+		}
 		if (this.bootstrap || !this.author) {
 			const summary = await book.bootstrapDayOneTree({
 				tourDir: this.tourDir,
@@ -492,6 +497,60 @@ export class WatchCommand extends ModelAsApp {
 }
 
 /**
+ * Subcommand: Manage data-driven we/ circles in $db config.
+ */
+export class CirclesCommand extends ModelAsApp {
+	static alias = 'circles'
+	static UI = {
+		listed: 'Configured circles: {circles}',
+		added: 'Added circle "{circle}". Active: {circles}',
+		removed: 'Removed circle "{circle}". Active: {circles}',
+		updated: 'Updated circles: {circles}',
+	}
+	static action = {
+		help: 'Action to execute (list, add, remove, set)',
+		options: ['list', 'add', 'remove', 'set'],
+		default: 'list',
+	}
+	static circle = { help: 'Circle name for add/remove action', default: '' }
+	static circles = { help: 'Comma-separated circles for set action', default: '' }
+
+	/**
+	 * @param {Partial<CirclesCommand>} [data]
+	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+	 */
+	constructor(data = {}, options = {}) {
+		super(data, options)
+		/** @type {string} Action to execute */ this.action
+		/** @type {string} Circle name */ this.circle
+		/** @type {string} Comma-separated circles */ this.circles
+	}
+
+	async *run() {
+		const book = new FractalContactBookModel({}, { db: this.$db })
+		const act = String(this.action || 'list').toLowerCase()
+		if (act === 'add') {
+			const res = await book.addCircle(this.circle)
+			yield show(this._.t(CirclesCommand.UI.added, { circle: res.circle, circles: res.circles.join(', ') }), 'success')
+			return result({ ok: true, ...res })
+		}
+		if (act === 'remove') {
+			const res = await book.removeCircle(this.circle)
+			yield show(this._.t(CirclesCommand.UI.removed, { circle: res.circle, circles: res.circles.join(', ') }), 'success')
+			return result({ ok: true, ...res })
+		}
+		if (act === 'set') {
+			const circles = await book.setCircles(this.circles)
+			yield show(this._.t(CirclesCommand.UI.updated, { circles: circles.join(', ') }), 'success')
+			return result({ ok: true, circles })
+		}
+		const circles = await book.resolveCircles()
+		yield show(this._.t(CirclesCommand.UI.listed, { circles: circles.join(', ') }), 'info')
+		return result({ ok: true, circles })
+	}
+}
+
+/**
  * Main polymorphic OLMUI application controller for @nan0web/communication.app.
  */
 export class CommunicationApp extends ModelAsApp {
@@ -500,7 +559,7 @@ export class CommunicationApp extends ModelAsApp {
 
 	static command = {
 		help: 'Command to execute',
-		options: [InitCommand, SendCommand, ViewCommand, CrystallizeCommand, SyncCommand, WatchCommand],
+		options: [InitCommand, CirclesCommand, SendCommand, ViewCommand, CrystallizeCommand, SyncCommand, WatchCommand],
 		positional: true,
 		default: ViewCommand,
 	}
