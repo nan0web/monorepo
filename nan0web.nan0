@@ -1,0 +1,25 @@
+name: nan.web
+locale: uk
+directoryIndex: README
+steps:
+  intent:
+    maxCriteria: 7
+    releaseDir: releases
+  knowledge:
+    preferMcp: true
+    requireTargetFiles: true
+  model:
+    pureDomain: true
+    dbMount: true
+  contract:
+    inMemoryDb: true
+  build:
+    forbidDirectFs: true
+    forbidDbExtensions: true
+  inspect:
+    runTests: true
+    runInspect: true
+    checkScope: true
+  sync:
+    updateIndex: true
+    updateBacklog: true

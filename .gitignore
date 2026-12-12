@@ -45,8 +45,6 @@ scratch.js
 test_*.sh
 todo.app/
 needed_files.md
-next.md
-**/next.md
 
 # Logs and Cache
 logs/
@@ -75,3 +73,4 @@ logs/
 
 # Releases dashboard
 /releases.txt
+/apps/release.app/play/index.html
