@@ -37,7 +37,7 @@
 | **[git-reviewer.md](./git-reviewer.md)** | Architectural Git Commit & Diff Validator Subagent |
 | **[i18n-builder.md](./i18n-builder.md)** | Побудова перекладів (YAML Dictionary) з моделі |
 | **[i18n-standards.md](./i18n-standards.md)** | Стандарти локалізації, i18n, SPA маршрутизація, PWA та UX |
-| **[indexator.md](./indexator.md)** | Швидка генерація індексів (packages/index.md та apps/index.md) без LLM на базі project.md |
+| **[indexator.md](./indexator.md)** | Швидка генерація структурованих індексів (packages/README.md та apps/README.md) без LLM на базі project.md та package.json |
 | **[init-project.md](./init-project.md)** | Ініціалізація або адаптація пакета/додатка під архітектуру 0HCnAI (Zero-Hallucination) |
 | **[inspect-anti-pattern.md](./inspect-anti-pattern.md)** | Сканер архітектурних антипатернів (Model-as-Schema) |
 | **[inspect-i18n.md](./inspect-i18n.md)** | Zero-Hallucination i18n Translation & Keys Validator Subagent |

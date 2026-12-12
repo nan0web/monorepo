@@ -1,5 +1,62 @@
 # Contributing
 
+> 🇺🇦 [Українська версія](./docs/uk/CONTRIBUTING.md)
+
+<a id="newcomer-map"></a>
+
+## 🗺️ Newcomer Map
+
+Welcome to the **NaN•Web** monorepo! To get up to speed with the platform quickly, follow this reading and verification order before your first PR:
+
+### 1. Platform Rules & Invariants — [`AGENTS.md`](./AGENTS.md) _(Ukrainian)_
+
+Start with the root repository guide. It defines the core platform principles:
+
+- **Model-as-Schema & ModelAsApp** — business logic and CLI commands are declared as `Model` or `ModelAsApp` classes.
+- **Polymorphic VFS DB (`this.$db`)** — no `node:fs` or `node:path` in domain models; all data operations go through `@nan0web/db`.
+- **OLMUI (One Logic — Multiple UI)** — domain models remain decoupled from specific presentation layers (CLI, Web, Chat, Mobile).
+- **Deterministic Scripts** — all commands are executed via `pnpm run <script>`.
+- When working inside subdirectories, also check [`packages/AGENTS.md`](./packages/AGENTS.md) and [`apps/AGENTS.md`](./apps/AGENTS.md).
+
+### 2. Application Architecture (OLMUI) — [`docs/uk/workflows/model-as-app.md`](./docs/uk/workflows/model-as-app.md) _(Ukrainian)_
+
+Learn how a standard NaN•Web application is structured:
+
+- minimal entry point (`bootstrapApp`);
+- main app controller (`ModelAsApp`) and subcommand registration;
+- subcommand models (`Model`) and UI interaction via `@nan0web/ui` intents (`show`, `ask`, `progress`, `log`, `result`).
+
+### 3. Canonical Testing (TDD & User Stories) — [`docs/uk/workflows/olmui-scenario-test.md`](./docs/uk/workflows/olmui-scenario-test.md) _(Ukrainian)_
+
+Every `Model.run()` generator is tested against **In-Memory `@nan0web/db`**:
+
+- **Unit** — verifying individual `yield` intents;
+- **Integration** — `runGenerator(model.run(), handlers)`;
+- **User Stories (`*.story.js`)** — full-cycle scenarios with virtual state mutations and adapter UI snapshots.
+
+### 4. Live Code Recipes & Snippets — [`docs/uk/recipes/README.md`](./docs/uk/recipes/README.md) _(Ukrainian)_
+
+Before writing new code, check the runnable recipes and templates:
+
+- [`package-types-build.md`](./docs/uk/recipes/package-types-build.md) — TypeScript types (`types/`), exports, and build pipeline standard;
+- [`db-zero-fs.md`](./docs/uk/recipes/db-zero-fs.md) — Zero-FS data access via `$db`;
+- [`model-as-app.js`](./docs/uk/recipes/model-as-app.js) — live runnable OLMUI app example;
+- generate canonical templates with `pnpm run snippet <kind>` (`model`, `app`, `story`, `spec`, etc.).
+
+### 5. Verification & Inspection Cycle
+
+After making changes, validate them through the pipeline:
+
+- **Fast iteration gate:** `pnpm run gate`
+- **Final gate before submitting a PR:**
+  ```bash
+  pnpm run release:spec
+  pnpm run test:all
+  pnpm run inspect
+  ```
+
+---
+
 ## Developer Certificate of Origin and License
 
 By contributing, You accept and agree to the following terms and conditions for your present and future contributions submitted.  

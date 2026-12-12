@@ -19,8 +19,12 @@ intent: "Протокол платформи NaN•Web: Model-as-Schema, $db, OL
 1. **Model-as-Schema & ModelAsApp:** Вся бізнес-логіка, схеми даних та CLI-команди реалізуються як класи `Model` або `ModelAsApp` (`static field = { help, default }`). Поля ініціалізуються через `super(data, options)` у конструкторі.
 2. **Поліморфна VFS База Даних (`this.$db`) та Інжекція (`this.$`):** Усі операції з файлами/даними виконуються виключно через `this.$db` (`@nan0web/db`) без явних розширень у `saveDocument`/`loadDocument`. Усі інжектовані сервіси, порти та UI зберігаються з префіксом `this.$` (`this.$db`, `this.$UI`, `this.$service`).
 3. **OLMUI (One Logic — Multiple UI):** Доменна модель не знає про React, Lit чи CLI.
-4. **Маршрутизація Дослідження (MCP & `.d.ts` First):** Перед читанням `src/**/*.js` або `grep` використовуй MCP (`search_knowledge_base`, `inspect_api_contract`), `nan0inspect api <path>`, `.d.ts` або `README.md`.
-5. **Recipe Gate & Заборона Legacy Mimicry:** Перед створенням або зміною будь-якої моделі/команди перевір каталог [`docs/uk/recipes/`](./docs/uk/recipes/) та обов'язково прочитай усі релевантні до задачі еталонні рецепти (наприклад, `model-as-app.js`, `db-zero-fs.md` тощо). Брати приклад із сусідніх файлів у `apps/*` чи `packages/*` дозволено **лише** у тому випадку, якщо відповідного рецепту в `docs/uk/recipes/` не існує.
+4. **Маршрутизація Дослідження (MCP First → CLI → `.d.ts` → `src/`):** Дотримуйся строгого пріоритету:
+   1) **MCP (найвищий пріоритет):** `nan0web-inspect` (`inspect_api_contract`, `inspect_architecture`, `inspect_domain`, `inspect_hygiene`, `inspect_phase`) та `nan0web-knowledge` (`search_knowledge_base`, `get_resource`, `get_snippet`). У `inspect_api_contract` завжди передавай **повний абсолютний шлях** до файлу (наприклад, `/Users/i/src/nan.web/packages/...`).
+   2) **CLI (якщо MCP не працює):** `nan0inspect api <abs-path> --depth 2 --style card`.
+   3) **Типи:** `.d.ts` файли.
+   4) **Код (останній крок):** `src/**/*.js`.
+5. **Snippets & Recipe Gate (Заборона Legacy Mimicry):** Перед створенням моделі, команди, тесту чи конфігу виклич MCP `get_snippet` (або `pnpm run snippet <kind>`, якщо MCP недоступний) для отримання канонічного шаблону $\le 40$ рядків (`model`, `app`, `app-options`, `story`, `spec`, `ui-component`, `adapter`, `config`). Для складних сценаріїв читай [`docs/uk/recipes/`](./docs/uk/recipes/). Брати приклад із сусідніх файлів у `apps/*` чи `packages/*` дозволено **лише** якщо немає відповідного сніпета чи рецепту.
 6. **Ready-to-Code Gate (Знайомство перед Кодом):** Перед написанням першого рядка коду агент проходить фазу знайомства (каскад `AGENTS.md` → релевантні рецепти `docs/uk/recipes/` → цільовий код і тести), декларує Архітектору `targetFiles` та архітектурні рішення зі словами **«Я готовий писати код»**, і лише після цього переходить до імплементації.
 7. **AI-Friendly Код (512-Token Budget):** Функції та методи (разом із лаконічним JSDoc) не повинні перевищувати **35–40 рядків** (~1200–1400 символів), щоб гарантовано поміщатися у 512-токенне вікно ембедінг-моделей без обрізання (деталі в [`code-style.md`](./docs/uk/workflows/code-style.md)).
 
@@ -28,8 +32,10 @@ intent: "Протокол платформи NaN•Web: Model-as-Schema, $db, OL
 
 - Усі сценарні (`*.story.js`) та контрактні (`task.spec.js`) тести працюють на **In-Memory `@nan0web/db`** з віртуальними маунтами.
 - Усі команди запускаються **виключно через `pnpm run <script>`**.
+- Швидкий fail-fast цикл ітерації: `pnpm run gate` (`Scope → release:spec → test:changed → nan0inspect`).
 - Обов'язковий фінальний гейт перед здачею:
-  `pnpm run release:spec` → `pnpm run test:all` → `pnpm run inspect` (`nan0inspect domain`, винятки лише декларативно у `inspect.config.nan0`).
+  `pnpm run release:spec` → `pnpm run test:all` → `pnpm run inspect` (`nan0inspect domain`, винятки лише декларативно у `inspect.config.nan0` через `skip: { alias: reason }`).
+- **Паралельний аудит (за наявності субагентів):** на фінальному гейті допускається паралельний запуск read-only субагента для перевірки `Model-as-Schema` та антипатернів одночасно з прогоном `pnpm run test:all` (без дублювання кроків, які вже входять у `test:all`).
 
 ## 🚫 ЗАБОРОНЕНО ($L_2$)
 
@@ -38,6 +44,7 @@ intent: "Протокол платформи NaN•Web: Model-as-Schema, $db, OL
 - Оголошувати ES Class Fields (`field = defaultValue`) у підкласах `Model` (затирає дані з `super(data)`).
 - Передавати явні розширення (`.nan0`, `.yaml`, `.json`) у `this.$db.saveDocument()` / `loadDocument()`.
 - Хардкодити рядки в UI замість словників `@nan0web/i18n` та метаданих моделей.
+- Конструювати сирі об'єкти інтенцій (`{ type: 'show', ... }`, `{ type: 'log', ... }`, `{ type: 'progress', ... }`) замість виклику хелперів з `@nan0web/ui` (`show()`, `log()`, `progress()`, `ask()`, `render()`, `result()`).
 
 ## 🗂 Лінивий Індекс Воркфлоу (`docs/uk/workflows/*.md`)
 

@@ -1,10 +1,10 @@
 ---
-description: Швидка генерація індексів (packages/index.md та apps/index.md) без LLM на базі project.md
+description: Швидка генерація структурованих індексів (packages/README.md та apps/README.md) без LLM на базі project.md та package.json
 ---
 
 # 🗂 Ворклоу: Indexator (Екосистемний Індекс)
 
-Цей workflow описує автоматизований і детермінований процес підтримки в актуальному стані центральних індексів екосистеми: `packages/index.md` та `apps/index.md`.
+Цей workflow описує автоматизований і детермінований процес підтримки в актуальному стані центральних каталогів екосистеми: `packages/README.md` та `apps/README.md`.
 
 ## 1. Концепція Indexator (Zero-LLM)
 
@@ -20,6 +20,8 @@ description: Швидка генерація індексів (packages/index.md
 ```markdown
 ---
 description: Маршрутизатор UI для обробки подій з терміналу (CLI).
+category: ui
+status: active
 tags: [ui, cli, router]
 ---
 
@@ -30,14 +32,12 @@ tags: [ui, cli, router]
 
 ## 3. Алгоритм Роботи (Execution Logic)
 
-При виклику цього воркфлоу, скрипт індексатора виконує наступне:
+При виклику цього воркфлоу (`pnpm run test:index`), скрипт `bin/indexator.js` виконує наступне:
 
-1. Сканує директорії `packages/` та `apps/` (рівень 1).
-2. Знаходить там усі файли `project.md`.
-3. За допомогою Regex (наприклад: `/^description:\s*(.+)$/m`) витягує опис і теги пакету з Frontmatter.
-4. Якщо `project.md` відсутній або не має `description` — використовується ім'я папки, але кидається попередження.
-5. Генерує Markdown-таблицю або список.
-6. Перезаписує `packages/index.md` та `apps/index.md` єдиною дією.
+1. Сканує директорії `packages/` та `apps/` (рівень 1, без `3rdparty`).
+2. Зчитує визначення розділів (`sections`) із YAML frontmatter у `packages/AGENTS.md` та `apps/AGENTS.md`.
+3. Зчитує YAML frontmatter з `project.md` (або `README.md`) кожного модуля та метадані з `package.json` (`version`, `bin`, `description`).
+4. Групує модулі за `category` і формує `packages/README.md`, `apps/README.md` та `nan0web_store.csv`.
 
 ## 4. Інтеграція та Виклик
 
