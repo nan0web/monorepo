@@ -1,0 +1,9 @@
+name,file,description
+model,model.js,Model-as-Schema v2 domain class with static field metadata
+app,app.js,OLMUI ModelAsApp command using $db and generator intents
+app-options,app-options.js,Extending ModelAsApp with custom typed options and $port injection
+story,story.js,Scenario test (*.story.js) with In-Memory DB and describe/it
+spec,spec.js,Release contract test (task.spec.js) with describe/it
+ui-component,ui-component.js,Declarative Lit web component backed by Model & static UI
+adapter,adapter.js,OLMUI UI adapter handling show/progress/ask/result intents
+config,config.nan0,Project inspect.config.nan0 with skip reasons and rules

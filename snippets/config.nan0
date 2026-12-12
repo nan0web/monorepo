@@ -1,0 +1,11 @@
+# Canonical inspect.config.nan0
+skip:
+  snapshots: Core library without UI snapshots
+  theming: Headless CLI package
+
+snapshots:
+  optional: true
+  allowEmpty: true
+
+rules:
+  missing_model_options_jsdoc: warn
