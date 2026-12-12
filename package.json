@@ -35,6 +35,12 @@
     "release:web": "node packages/release/bin/nan0release.js web",
     "release:bump": "node packages/release/bin/nan0release.js bump",
     "release:serve": "node packages/release/bin/serve.js",
+    "release:spec": "node --test releases/**/**/*.spec.js",
+    "release:validate": "nan0inspect release --non-interactive",
+    "snippet": "node bin/snippet.js",
+    "test:snippets": "node --test bin/snippet.test.js",
+    "gate": "nan0inspect gate",
+    "inspect": "nan0inspect",
     "lint": "prettier --check . --ignore-path .prettierignore",
     "lint:fix": "prettier --write . --ignore-path .prettierignore",
     "precommit": "npm test",
@@ -46,12 +52,13 @@
     "gen:workflow-index": "node bin/workflow-index.js docs/uk/workflows && node bin/workflow-index.js docs/en/workflows",
     "test:validate": "node bin/project-validator.js",
     "task:prepare": "node bin/task-prepare.js",
-    "task:rename-pipelines": "node scripts/rename-pipelines.js"
+    "task:rename-pipelines": "node scripts/rename-pipelines.js",
+    "retro": "node bin/daily-retro.js"
   },
   "keywords": [],
   "author": "ЯRаСлав YaRaSLove <support@yaro.page>",
   "license": "ISC",
-  "packageManager": "pnpm@10.33.0",
+  "packageManager": "pnpm@10.34.9",
   "devDependencies": {
     "@lit/reactive-element": "^2.1.2",
     "@nan0web/co": "workspace:*",
