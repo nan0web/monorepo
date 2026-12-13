@@ -2,10 +2,12 @@
 import { createHash } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { writeFileSync, readFileSync, rmSync } from 'node:fs'
-import { join, dirname, resolve } from 'node:path'
+import { join, dirname, resolve, basename } from 'node:path'
 import DB from '@nan0web/db-fs'
 import { CLiInputAdapter, runGenerator } from '@nan0web/ui-cli'
 import { SignApp } from '../src/domain/SignApp.js'
+import { generateMountScript } from '../src/generators/mountScript.js'
+import { buildBundlePackSteps, buildBundleUnpackSteps } from '../src/generators/bundle.js'
 
 /**
  * Runs a child process and returns stdout as Buffer.
@@ -37,11 +39,94 @@ function execBuffer(cmd, args, input) {
 	})
 }
 
-async function main() {
-	const [, , command, targetFile] = process.argv
-	if (command !== 'sign' || !targetFile) {
-		console.error('Usage: nan0vault sign <file.md>')
-		process.exit(1)
+/**
+ * Runs a shell command interactively inheriting stdio.
+ * @param {string} cmd
+ * @returns {Promise<void>}
+ */
+function execShellInherit(cmd) {
+	return new Promise((res, rej) => {
+		const child = spawn('sh', ['-c', cmd], { stdio: 'inherit' })
+		child.on('error', rej)
+		child.on('close', (code) => {
+			if (code === 0) res()
+			else rej(new Error(`Command exited with ${code}`))
+		})
+	})
+}
+
+/**
+ * Parses flag value from argv list.
+ * @param {string[]} args
+ * @param {string} flag
+ * @returns {string | null}
+ */
+function getFlagValue(args, flag) {
+	const idx = args.indexOf(flag)
+	return idx >= 0 && args[idx + 1] ? args[idx + 1] : null
+}
+
+/**
+ * Compiles YAML/JSON container profile into a standalone POSIX sh script.
+ * @param {string[]} args
+ */
+async function runCompile(args) {
+	const profileArg = args[0]
+	if (!profileArg) {
+		throw new Error('Usage: vault compile <profile.yaml> [-o <out.sh>] [--ssh <host>]')
+	}
+	const fullPath = resolve(profileArg)
+	const db = new DB({ root: dirname(fullPath) })
+	await db.connect()
+	const docKey = basename(fullPath).replace(/\.(yaml|yml|nan0|json)$/, '')
+	const profileData = await db.loadDocument(docKey, null)
+	if (!profileData) {
+		throw new Error(`Profile not found or empty: ${profileArg}`)
+	}
+	const script = generateMountScript(profileData)
+	const outPath = getFlagValue(args, '-o')
+	const sshHost = getFlagValue(args, '--ssh')
+	if (outPath) {
+		writeFileSync(resolve(outPath), script, { mode: 0o700 })
+		console.log(`Generated: ${outPath}`)
+	}
+	if (sshHost) {
+		const name = profileData.name || 'vault'
+		await execBuffer(
+			'ssh',
+			[sshHost, `cat > ~/mount-${name}.sh && chmod 700 ~/mount-${name}.sh`],
+			Buffer.from(script, 'utf8'),
+		)
+		console.log(`Deployed via SSH to ${sshHost}: ~/mount-${name}.sh`)
+	}
+	if (!outPath && !sshHost) {
+		process.stdout.write(script)
+	}
+}
+
+/**
+ * Handles `vault bundle pack|unpack` commands.
+ * @param {string[]} args
+ */
+async function runBundle(args) {
+	const [sub, target] = args
+	if (sub === 'pack' && target) {
+		const out = getFlagValue(args, '-o')
+		if (!out) throw new Error('Usage: vault bundle pack <dir> -o <out.gpg>')
+		await execShellInherit(buildBundlePackSteps({ dir: target, out }))
+		return
+	}
+	if (sub === 'unpack' && target) {
+		const dir = getFlagValue(args, '-C') || '.'
+		await execShellInherit(buildBundleUnpackSteps({ input: target, dir }))
+		return
+	}
+	throw new Error('Usage: vault bundle <pack|unpack> <path> [-o <out.gpg> | -C <dir>]')
+}
+
+async function runSign(targetFile) {
+	if (!targetFile) {
+		throw new Error('Usage: nan0vault sign <file.md>')
 	}
 
 	const db = new DB()
@@ -123,6 +208,15 @@ async function main() {
 	)
 
 	await runGenerator(app, new CLiInputAdapter())
+}
+
+async function main() {
+	const [, , command, ...rest] = process.argv
+	if (command === 'sign') return runSign(rest[0])
+	if (command === 'compile') return runCompile(rest)
+	if (command === 'bundle') return runBundle(rest)
+	console.error('Usage: nan0vault <sign|compile|bundle> ...')
+	process.exit(1)
 }
 
 main().catch((err) => {

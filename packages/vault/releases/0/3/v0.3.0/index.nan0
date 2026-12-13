@@ -1,0 +1,37 @@
+title: Standalone Container Mount Script Generator & Bundle CLI (v0.3.0)
+version: 0.3.0
+banner:
+  type: banner
+  message: "Zero Node.js in VM: POSIX /bin/sh + Argon2id + VeraCrypt + OverlayFS"
+  variant: info
+hero:
+  type: hero
+  title: "@nan0web/vault v0.3.0"
+  subtitle: "Declarative Container Profiles (vault compile) & Encrypted GPG Bundles (vault bundle)"
+stats:
+  type: stats
+  items:
+    - label: Models
+      value: 4
+    - label: CLI Commands
+      value: 2
+    - label: Spec Tests
+      value: 6
+footer:
+  type: footer
+  copyright: "© 2026 NaN•Web"
+  status: ready
+$content:
+  - Banner: true
+  - Hero: true
+    Stats: true
+  - Markdown:
+      content: |
+        ## Overview
+        Describe your container profile in `work.yaml` and compile a standalone `/bin/sh` script:
+        ```sh
+        vault compile work.yaml -o work.sh
+        sudo sh work.sh init
+        sudo sh work.sh mount
+        ```
+  - Footer: true
