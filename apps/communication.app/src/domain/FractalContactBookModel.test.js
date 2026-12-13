@@ -1,19 +1,8 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import DB from '@nan0web/db'
+import { SpecRunner } from '@nan0web/ui/testing'
 import { FractalContactBookModel, CirclesCommand, InitCommand } from '../index.js'
-
-/**
- * Drains an async generator and returns its final return value.
- * @param {AsyncGenerator} gen
- */
-async function collect(gen) {
-	let step = await gen.next()
-	while (!step.done) {
-		step = await gen.next()
-	}
-	return step.value
-}
 
 describe('FractalContactBookModel — Data-driven we/ circles', () => {
 	it('resolves circles dynamically from $db (we/circles and index) and supports add/remove/set', async () => {
@@ -40,7 +29,6 @@ describe('FractalContactBookModel — Data-driven we/ circles', () => {
 		assert.equal(removed.circle, 'mentors')
 		assert.equal(removed.circles.includes('mentors'), false)
 
-		await db.saveDocument('index', { circles: ['core', 'friends'] })
 		const freshDb = new DB()
 		await freshDb.connect()
 		await freshDb.saveDocument('index', { circles: ['core', 'friends'] })
@@ -57,25 +45,61 @@ describe('FractalContactBookModel — Data-driven we/ circles', () => {
 		await assert.rejects(() => book.removeCircle('nonexistent'), /not found/i)
 	})
 
-	it('CirclesCommand and InitCommand manage data-driven circles via CLI', async () => {
+	it('CirclesCommand and InitCommand manage data-driven circles via SpecRunner', async () => {
 		const db = new DB()
 		await db.connect()
+		const registry = { CirclesCommand, InitCommand }
 
-		const setCmd = new CirclesCommand({ action: 'set', circles: '7i,work,friends' }, { db })
-		const setRes = await collect(setCmd.run())
-		assert.deepEqual(setRes.data.circles, ['7i', 'work', 'friends'])
+		assert.equal(CirclesCommand.action.positional, true)
 
-		const addCmd = new CirclesCommand({ action: 'add', circle: 'mentors' }, { db })
-		const addRes = await collect(addCmd.run())
-		assert.deepEqual(addRes.data.circles, ['7i', 'work', 'friends', 'mentors'])
+		await SpecRunner.execute(
+			[
+				{ CirclesCommand: { action: 'set', circles: '7i,work,friends' } },
+				{ show: 'Updated circles: 7i, work, friends' },
+				{ result: { ok: true, circles: ['7i', 'work', 'friends'] } },
+			],
+			registry,
+			assert,
+			{ db },
+		)
 
-		const initCmd = new InitCommand({ author: 'soul:alex', circle: 'work', circles: '7i,work' }, { db })
-		const initRes = await collect(initCmd.run())
-		assert.equal(initRes.data.ok, true)
-		assert.equal(initRes.data.contact.circle, 'work')
+		await SpecRunner.execute(
+			[
+				{ CirclesCommand: { action: 'add', circle: 'mentors' } },
+				{ show: 'Added circle "mentors". Active: 7i, work, friends, mentors' },
+				{ result: { ok: true, circle: 'mentors', circles: ['7i', 'work', 'friends', 'mentors'] } },
+			],
+			registry,
+			assert,
+			{ db },
+		)
 
-		const listCmd = new CirclesCommand({ action: 'list' }, { db })
-		const listRes = await collect(listCmd.run())
-		assert.deepEqual(listRes.data.circles, ['7i', 'work'])
+		await SpecRunner.execute(
+			[
+				{ InitCommand: { author: 'soul:alex', circle: 'work', circles: '7i,work' } },
+				{ show: 'Initialized contact soul:alex in circle work' },
+				{
+					result: {
+						ok: true,
+						dryRun: false,
+						contact: { soulId: 'soul:alex', circle: 'work', name: 'soul:alex', devices: [] },
+					},
+				},
+			],
+			registry,
+			assert,
+			{ db },
+		)
+
+		await SpecRunner.execute(
+			[
+				{ CirclesCommand: { action: 'list' } },
+				{ show: 'Configured circles: 7i, work' },
+				{ result: { ok: true, circles: ['7i', 'work'] } },
+			],
+			registry,
+			assert,
+			{ db },
+		)
 	})
 })
