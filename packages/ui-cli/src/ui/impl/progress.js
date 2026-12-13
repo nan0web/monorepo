@@ -114,7 +114,7 @@ export class ProgressBar {
 			.replace('{total}', vars.totalStr)
 			.replace('{elapsed}', vars.elapsedStr)
 			.replace('{eta}', vars.etaStr)
-		return out.replace(/\s+/g, ' ').trim()
+		return out.replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim()
 	}
 
 	renderToString() {
