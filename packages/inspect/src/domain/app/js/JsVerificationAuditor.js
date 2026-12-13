@@ -54,6 +54,15 @@ export class JsVerificationAuditor extends VerificationAuditor {
 					})
 					break
 				}
+
+				// Flag DBFS usage in unit tests instead of In-Memory DB
+				if (/new\s+DBFS\b/.test(line)) {
+					errors.push({
+						check: 'dbfs_in_test',
+						error: `Test file ${file}:${i + 1} uses DBFS instead of In-Memory DB (@nan0web/db)`,
+					})
+					break
+				}
 			}
 		}
 	}

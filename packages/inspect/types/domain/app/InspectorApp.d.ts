@@ -9,7 +9,7 @@ export class InspectorApp extends ModelAsApp {
     static command: {
         type: typeof ModelAsApp;
         help: string;
-        options: (typeof PhaseAuditor | typeof CircularDependencyAuditor | typeof ArchitectureAuditor | typeof SnapshotAuditor | typeof BuildWorkflowsApp | typeof ListAuditorsApp | typeof FastApiApp | typeof InstallApp | typeof DoctorApp | typeof ReleaseAuditor | typeof OlmuiThemingAuditor)[];
+        options: (typeof PhaseAuditor | typeof CircularDependencyAuditor | typeof ArchitectureAuditor | typeof SnapshotAuditor | typeof BuildWorkflowsApp | typeof ReleaseAuditor | typeof ListAuditorsApp | typeof FastApiApp | typeof InstallApp | typeof DoctorApp | typeof GateApp | typeof OlmuiThemingAuditor)[];
         default: typeof ArchitectureAuditor;
         positional: boolean;
     };
@@ -51,9 +51,10 @@ import { CircularDependencyAuditor } from './CircularDependencyAuditor.js';
 import { ArchitectureAuditor } from './ArchitectureAuditor.js';
 import { SnapshotAuditor } from '@nan0web/ui/inspect';
 import { BuildWorkflowsApp } from './BuildWorkflowsApp.js';
+import { ReleaseAuditor } from './ReleaseAuditor.js';
 import { ListAuditorsApp } from './ListAuditorsApp.js';
 import { FastApiApp } from './FastApiApp.js';
 import { InstallApp } from './InstallApp.js';
 import { DoctorApp } from './DoctorApp.js';
-import { ReleaseAuditor } from './ReleaseAuditor.js';
+import { GateApp } from './GateApp.js';
 import { OlmuiThemingAuditor } from '@nan0web/ui/inspect';

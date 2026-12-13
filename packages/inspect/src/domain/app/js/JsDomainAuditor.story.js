@@ -131,4 +131,150 @@ export class StrictModel extends Model {
 		assert.equal(result.data.success, false)
 		assert.ok(result.data.errors.some((e) => e.check === 'missing_model_options_jsdoc'))
 	})
+
+	it('warns when data parameter in constructor lacks Partial<...> wrapper', async () => {
+		const db = new DB({
+			predefined: [
+				[
+					'src/domain/BadDataModel.js',
+					`import { Model } from '@nan0web/types'
+export class BadDataModel extends Model {
+	static url = { help: 'Target URL', default: '' }
+	/**
+	 * @param {Record<string, any>} [data={}]
+	 * @param {Partial<import('@nan0web/types').ModelOptions>} [options={}]
+	 */
+	constructor(data = {}, options = {}) {
+		super(data, options)
+		/** @type {string} Target URL */ this.url
+	}
+}
+`,
+				],
+			],
+		})
+		await db.connect()
+
+		const auditor = new JsDomainAuditor({ dir: '.' }, { db, t: (key) => key })
+		const { intents } = await drainGenerator(auditor.run())
+
+		const warnIntent = intents.find((intent) =>
+			JSON.stringify(intent).includes(DomainAuditor.UI.missing_model_options_jsdoc.split('{')[0])
+		)
+		assert.ok(warnIntent, 'Expected warning when data param is not wrapped in Partial<...>')
+	})
+
+	it('detects missing JSDoc description on this.<field> in constructor', async () => {
+		const db = new DB({
+			predefined: [
+				[
+					'src/domain/NoDescModel.js',
+					`import { Model } from '@nan0web/types'
+export class NoDescModel extends Model {
+	static url = { help: 'Target URL', default: '' }
+	/**
+	 * @param {Partial<NoDescModel>} [data={}]
+	 * @param {Partial<import('@nan0web/types').ModelOptions>} [options={}]
+	 */
+	constructor(data = {}, options = {}) {
+		super(data, options)
+		/** @type {string} */
+		this.url
+		/** @type {string} */
+		this.extra
+	}
+}
+`,
+				],
+			],
+		})
+		await db.connect()
+
+		const auditor = new JsDomainAuditor(
+			{ dir: '.' },
+			{ db, t: (key) => key, config: { rules: { missing_field_description: 'error' } } }
+		)
+		const { result } = await drainGenerator(auditor.run())
+
+		assert.equal(result.data.success, false)
+		const descErrors = result.data.errors.filter((e) => e.check === 'missing_field_description')
+		assert.ok(
+			descErrors.some((e) => e.field === 'url'),
+			'Expected missing_field_description for static field url'
+		)
+		assert.ok(
+			descErrors.some((e) => e.field === 'extra'),
+			'Expected missing_field_description for non-static field extra'
+		)
+	})
+
+	it('forbids hardcoded initialization over super(data, options) in Model constructor', async () => {
+		const db = new DB({
+			predefined: [
+				[
+					'src/domain/HardcodedModel.js',
+					`import { Model } from '@nan0web/types'
+export class HardcodedModel extends Model {
+	static url = { help: 'Target URL', default: '' }
+	/**
+	 * @param {Partial<HardcodedModel>} [data={}]
+	 * @param {Partial<import('@nan0web/types').ModelOptions>} [options={}]
+	 */
+	constructor(data = {}, options = {}) {
+		super(data, options)
+		/** @type {string} Target URL */
+		this.url = 'https://example.com'
+	}
+}
+`,
+				],
+			],
+		})
+		await db.connect()
+
+		const auditor = new JsDomainAuditor({ dir: '.' }, { db, t: (key) => key })
+		const { result } = await drainGenerator(auditor.run())
+
+		assert.equal(result.data.success, false)
+		assert.ok(
+			result.data.errors.some((e) => e.check === 'hardcoded_field_init' && e.field === 'url'),
+			`Expected hardcoded_field_init error for url. Got: ${JSON.stringify(result.data.errors)}`
+		)
+	})
+
+	it('forbids duplicating Model schema fields into this._ in constructor', async () => {
+		const db = new DB({
+			predefined: [
+				[
+					'src/domain/UnderscoreDupModel.js',
+					`import { Model } from '@nan0web/types'
+export class UnderscoreDupModel extends Model {
+	static url = { help: 'Target URL', default: '' }
+	static locale = { help: 'Locale', default: 'uk' }
+	/**
+	 * @param {Partial<UnderscoreDupModel>} [data={}]
+	 * @param {Partial<import('@nan0web/types').ModelOptions>} [options={}]
+	 */
+	constructor(data = {}, options = {}) {
+		super(data, options)
+		/** @type {string} Target URL */ this.url
+		/** @type {string} Locale */ this.locale
+		this._.url = this.url
+	}
+}
+`,
+				],
+			],
+		})
+		await db.connect()
+
+		const auditor = new JsDomainAuditor({ dir: '.' }, { db, t: (key) => key })
+		const { result } = await drainGenerator(auditor.run())
+
+		assert.equal(result.data.success, false)
+		assert.ok(
+			result.data.errors.some((e) => e.check === 'duplicate_underscore_field' && e.field === 'url'),
+			`Expected duplicate_underscore_field error for url. Got: ${JSON.stringify(result.data.errors)}`
+		)
+	})
 })

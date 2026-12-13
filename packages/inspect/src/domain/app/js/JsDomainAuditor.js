@@ -4,7 +4,7 @@ import { DomainAuditor } from '../DomainAuditor.js'
 
 export class JsDomainAuditor extends DomainAuditor {
 	/**
-	 * Checks constructor JSDoc for Partial<ModelOptions> or ModelAsAppOptions.
+	 * Checks constructor JSDoc for Partial<...> on data and ModelOptions / ModelAsAppOptions.
 	 * @param {string} classBody
 	 * @param {RegExpExecArray | null} ctorMatch
 	 * @param {string} className
@@ -21,13 +21,157 @@ export class JsDomainAuditor extends DomainAuditor {
 		const beforeCtor = classBody.slice(0, ctorMatch.index)
 		const jsdocMatch = /\/\*\*([\s\S]*?)\*\/\s*$/.exec(beforeCtor)
 		const jsdoc = jsdocMatch ? jsdocMatch[1] : ''
-		const hasValidOptions = /Model(?:AsApp)?Options\b/.test(jsdoc)
-		if (hasValidOptions) return null
+		const hasPartialOptions =
+			/@param\s+\{[^}]*\bPartial<[^>]*Model(?:AsApp)?Options[^>]*>[^}]*\}\s+\[?options\b/.test(
+				jsdoc
+			)
+		const hasDataParam = /\bdata\b/.test(ctorMatch[0].split('{')[0])
+		const hasPartialData =
+			!hasDataParam || /@param\s+\{[^}]*\bPartial<[^>]+>[^}]*\}\s+\[?data\b/.test(jsdoc)
+
+		if (hasPartialOptions && hasPartialData) return null
 
 		const message =
 			t(DomainAuditor.UI.missing_model_options_jsdoc, { file, className }) ||
 			`Missing or invalid constructor options JSDoc in ${file} (${className}).`
 		return { level: ruleLevel === 'error' ? 'error' : 'warn', message }
+	}
+
+	/**
+	 * Checks constructor field JSDoc, hardcoded initialization, and this._ duplication.
+	 * @param {string} classBody
+	 * @param {string} ctorBody
+	 * @param {string[]} staticFields
+	 * @param {string} className
+	 * @param {string} file
+	 * @param {import('@nan0web/i18n').TFunction} t
+	 * @returns {Array<{ level: 'error' | 'warn', check: string, field: string, error: string }>}
+	 */
+	_checkConstructorFields(classBody, ctorBody, staticFields, className, file, t) {
+		const findings = []
+		const rules = /** @type {any} */ (this._).config?.rules || {}
+		const hasSuper = /\bsuper\s*\(/.test(ctorBody)
+		const seenFields = new Set()
+
+		const declRegex =
+			/(?:^|\n|;)\s*(?:\/\*\*([\s\S]*?)\*\/\s*)?this\.([a-zA-Z0-9_$]+)(?=\s*(?:;|=|\n|$))/g
+		let m
+		while ((m = declRegex.exec(ctorBody)) !== null) {
+			const [, jsdoc = '', fieldName] = m
+			if (fieldName === '_' || seenFields.has(fieldName)) continue
+			seenFields.add(fieldName)
+			const typeMatch = /@type\s*\{[^}]+\}([^\n*]*)/.exec(jsdoc)
+			if (typeMatch && !typeMatch[1].trim()) {
+				const level = rules.missing_field_description === 'error' ? 'error' : 'warn'
+				findings.push({
+					level,
+					check: 'missing_field_description',
+					field: fieldName,
+					error: `Missing JSDoc description after @type for 'this.${fieldName}' in ${file} (${className})`,
+				})
+			}
+		}
+
+		for (const fieldName of staticFields) {
+			this._checkStaticFieldInCtor(
+				classBody,
+				ctorBody,
+				fieldName,
+				hasSuper,
+				rules,
+				className,
+				file,
+				t,
+				findings
+			)
+		}
+		return findings
+	}
+
+	/**
+	 * Validates a single static schema field inside constructor.
+	 * @param {string} classBody
+	 * @param {string} ctorBody
+	 * @param {string} fieldName
+	 * @param {boolean} hasSuper
+	 * @param {Record<string, any>} rules
+	 * @param {string} className
+	 * @param {string} file
+	 * @param {import('@nan0web/i18n').TFunction} t
+	 * @param {Array<{ level: 'error' | 'warn', check: string, field: string, error: string }>} findings
+	 */
+	_checkStaticFieldInCtor(
+		classBody,
+		ctorBody,
+		fieldName,
+		hasSuper,
+		rules,
+		className,
+		file,
+		t,
+		findings
+	) {
+		const hasCtorDecl = new RegExp(
+			`/\\*\\*[\\s\\S]*?@type[\\s\\S]*?\\*/\\s*this\\.${fieldName}\\b`
+		).test(ctorBody)
+		if (!hasCtorDecl) {
+			findings.push({
+				level: 'error',
+				check: 'missing_constructor_field',
+				field: fieldName,
+				error: `Missing constructor declaration or JSDoc @type for static schema field '${fieldName}' in ${file} (${className})`,
+			})
+		}
+
+		if (hasSuper && rules.hardcoded_field_init !== 'off' && rules.hardcoded_field_init !== false) {
+			const assignMatch = new RegExp(`this\\.${fieldName}\\s*=\\s*([^;\\n]+)`).exec(ctorBody)
+			if (assignMatch) {
+				const rhs = assignMatch[1].trim()
+				const isDataCopy = new RegExp(
+					`^(?:data\\.${fieldName}|Boolean\\(data\\.${fieldName}|String\\(data\\.${fieldName})`
+				).test(rhs)
+				const isSelfClone = new RegExp(`\\bthis\\.${fieldName}\\b`).test(rhs)
+				if (isDataCopy) {
+					const staticDeclRegex = new RegExp(
+						`static\\s+${fieldName}\\s*=\\s*(\\{[\\s\\S]*?\\n\\s*\\}|[^;\\n]+)`
+					)
+					const declMatch = staticDeclRegex.exec(classBody)
+					let helpDesc = ''
+					if (declMatch) {
+						const helpMatch = /help\s*:\s*['"`]([^'"`]+)['"`]/.exec(declMatch[1])
+						if (helpMatch?.[1]) helpDesc = ` ${helpMatch[1]}`
+					}
+					findings.push({
+						level: 'warn',
+						check: 'redundant_field_assignment',
+						field: fieldName,
+						error: `Notice (Smell): redundant manual assignment 'this.${fieldName} = ${rhs}' in ${file} (${className}). Field is automatically initialized by super(data, options). Consider using '/** @type {...}${helpDesc} */ this.${fieldName}' unless specific preprocessing is required.`,
+					})
+				} else if (!isSelfClone) {
+					findings.push({
+						level: rules.hardcoded_field_init === 'warn' ? 'warn' : 'error',
+						check: 'hardcoded_field_init',
+						field: fieldName,
+						error:
+							t(DomainAuditor.UI.hardcoded_field_init, { field: fieldName, file, className }) ||
+							`Hardcoded initialization 'this.${fieldName} = ...' in ${file} (${className}).`,
+					})
+				}
+			}
+		}
+
+		if (rules.duplicate_underscore_field !== 'off' && rules.duplicate_underscore_field !== false) {
+			if (new RegExp(`this\\._\\.${fieldName}\\b`).test(ctorBody)) {
+				findings.push({
+					level: rules.duplicate_underscore_field === 'warn' ? 'warn' : 'error',
+					check: 'duplicate_underscore_field',
+					field: fieldName,
+					error:
+						t(DomainAuditor.UI.duplicate_underscore_field, { field: fieldName, file, className }) ||
+						`Duplicate schema field 'this._.${fieldName}' in ${file} (${className}).`,
+				})
+			}
+		}
 	}
 
 	/**
@@ -133,69 +277,37 @@ export class JsDomainAuditor extends DomainAuditor {
 					}
 
 					// Collect static field declarations
-					// e.g. static field = ...
 					const staticFieldRegex = /^\s*static\s+([a-zA-Z0-9_$]+)\s*=/gm
+					const staticFields = []
 					let sfMatch
 					while ((sfMatch = staticFieldRegex.exec(classBody)) !== null) {
 						const fieldName = sfMatch[1]
-
-						// Skip rules:
-						// 1. Starts with $ ($alias, $collection, etc.)
-						if (fieldName.startsWith('$')) continue
-						// 2. Starts with uppercase letter (UI, SCHEMA, PascalCase SubModel, etc.)
-						if (/^[A-Z]/.test(fieldName)) continue
-						// 3. System alias 'alias'
-						if (fieldName === 'alias') continue
-
-						if (!ctorMatch) {
-							const error = `Missing constructor in Model class '${className}' in ${file}`
-							errors.push({
-								file,
-								field: fieldName,
-								error,
-								check: 'missing_constructor',
-							})
-							yield show(error, 'error')
+						if (fieldName.startsWith('$') || /^[A-Z]/.test(fieldName) || fieldName === 'alias') {
 							continue
 						}
+						staticFields.push(fieldName)
+					}
 
-						// Check if declared in constructor with /** @type ... */ this.fieldName
-						// Must match `/** @type ... */ this.fieldName` within constructor
-						const hasCtorDecl = new RegExp(
-							`/\\*\\*\\s*@type[\\s\\S]*?\\*/\\s*this\\.${fieldName}\\b`
-						).test(ctorBody)
-
-						if (!hasCtorDecl) {
-							const error = `Missing constructor declaration or JSDoc @type for static schema field '${fieldName}' in ${file} (${className})`
-							errors.push({
-								file,
-								field: fieldName,
-								error,
-								check: 'missing_constructor_field',
-							})
+					if (!ctorMatch && staticFields.length > 0) {
+						for (const fieldName of staticFields) {
+							const error = `Missing constructor in Model class '${className}' in ${file}`
+							errors.push({ file, field: fieldName, error, check: 'missing_constructor' })
 							yield show(error, 'error')
 						}
-
-						// Anti-pattern check: manual assignment of schema field in constructor
-						// (e.g. `this.field = data.field || ...`), which breaks/duplicates super(data, options) resolution
-						const manualAssignmentRegex = new RegExp(
-							`this\\.${fieldName}\\s*=\\s*(?:data\\.${fieldName}|Boolean\\(data\\.${fieldName}|String\\(data\\.${fieldName})`
+					} else if (ctorMatch) {
+						const findings = this._checkConstructorFields(
+							classBody,
+							ctorBody,
+							staticFields,
+							className,
+							file,
+							t
 						)
-						if (manualAssignmentRegex.test(ctorBody)) {
-							// Extract help from static field definition if available
-							const staticDeclRegex = new RegExp(
-								`static\\s+${fieldName}\\s*=\\s*(\\{[\\s\\S]*?\\n\\s*\\}|[^;\\n]+)`
-							)
-							const declMatch = staticDeclRegex.exec(classBody)
-							let helpDesc = ''
-							if (declMatch) {
-								const helpMatch = /help\s*:\s*['"`]([^'"`]+)['"`]/.exec(declMatch[1])
-								if (helpMatch && helpMatch[1]) {
-									helpDesc = ` ${helpMatch[1]}`
-								}
+						for (const f of findings) {
+							if (f.level === 'error') {
+								errors.push({ file, field: f.field, error: f.error, check: f.check })
 							}
-							const warning = `Notice (Smell): redundant manual assignment 'this.${fieldName} = data.${fieldName}' in ${file} (${className}). Field is automatically initialized by super(data, options). Consider using '/** @type {...}${helpDesc} */ this.${fieldName}' unless specific preprocessing is required.`
-							yield show(warning, 'warn')
+							yield show(f.error, f.level)
 						}
 					}
 				}
@@ -226,6 +338,22 @@ export class JsDomainAuditor extends DomainAuditor {
 					) {
 						const error = t(DomainAuditor.UI.raw_path_found, { file, line: i + 1 })
 						errors.push({ file, line: i + 1, error, check: 'raw_path' })
+						yield show(error, 'error')
+					}
+
+					if (
+						/(?:from|import\s*\()\s*['"](node:child_process|child_process|node:os|node:http|node:https|node:net|node:worker_threads)['"]/.test(
+							line
+						)
+					) {
+						const error = `Platform import in domain ${file}:${i + 1}. Move to src/ports/ and inject via options.`
+						errors.push({
+							file,
+							line: i + 1,
+							error,
+							check: 'platform_import',
+							suggestion: 'Move platform-specific import to src/ports/',
+						})
 						yield show(error, 'error')
 					}
 

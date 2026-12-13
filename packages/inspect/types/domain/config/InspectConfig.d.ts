@@ -85,14 +85,22 @@ export class InspectConfig extends Model {
      */
     static load(db: import("@nan0web/db").DB | any, targetDir?: string): Promise<InspectConfig>;
     /**
+     * Detects whether Vault Mode is active via NAN0_VAULT_ROOT or `.nan0vault.nan0` marker.
+     * @param {any} db
+     * @param {string} targetDir
+     * @returns {Promise<boolean>}
+     * @private
+     */
+    private static _isVaultMode;
+    /**
      * @param {Partial<InspectConfig> | Record<string, any>} [data={}]
      * @param {Partial<import('@nan0web/types').ModelOptions>} [options={}]
      */
     constructor(data?: Partial<InspectConfig> | Record<string, any>, options?: Partial<import("@nan0web/types").ModelOptions>);
     /** @type {string[]} Whitelist of auditor aliases to run exclusively */
     include: string[];
-    /** @type {string[]} Auditor aliases to skip */
-    skip: string[];
+    /** @type {string[] | Record<string, string>} Auditor aliases or { alias: reason } to skip */
+    skip: string[] | Record<string, string>;
     /** @type {Record<string, any>} Module-specific configurations */
     modules: Record<string, any>;
     /** @type {SnapshotsConfig} SnapshotAuditor validation configuration */
@@ -101,6 +109,17 @@ export class InspectConfig extends Model {
     rules: Record<string, any>;
     /** @type {ThemingConfig} Theming options */
     theming: ThemingConfig;
+    /**
+     * Returns normalized list of skipped auditor aliases regardless of array or dictionary format.
+     * @returns {string[]}
+     */
+    getSkippedAliases(): string[];
+    /**
+     * Returns explicit skip reason for an auditor alias if provided in dictionary format.
+     * @param {string} alias
+     * @returns {string}
+     */
+    getSkipReason(alias: string): string;
 }
 export type ThemingConfig = {
     /**

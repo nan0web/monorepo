@@ -11,6 +11,7 @@ import { FastApiApp } from './FastApiApp.js'
 import { InstallApp } from './InstallApp.js'
 import { DoctorApp } from './DoctorApp.js'
 import { ReleaseAuditor } from './ReleaseAuditor.js'
+import { GateApp } from './GateApp.js'
 import { ModelAsApp, show, result } from '@nan0web/ui'
 import { SnapshotAuditor, OlmuiThemingAuditor } from '@nan0web/ui/inspect'
 import { AuditorModel } from '../AuditorModel.js'
@@ -27,7 +28,7 @@ export class InspectorApp extends ModelAsApp {
 
 	static command = {
 		type: ModelAsApp,
-		help: 'Command to run (e.g. phase, hygiene, list, all)',
+		help: 'Command to run (e.g. phase, hygiene, auditors, list, info, all)',
 		options: [
 			ArchitectureAuditor,
 			SnapshotAuditor,
@@ -44,6 +45,7 @@ export class InspectorApp extends ModelAsApp {
 			InstallApp,
 			DoctorApp,
 			ReleaseAuditor,
+			GateApp,
 		],
 		default: ArchitectureAuditor,
 		positional: true,
@@ -154,7 +156,7 @@ export class InspectorApp extends ModelAsApp {
 			let normalizedCmd = commandValue
 			if (commandValue === 'architecture') {
 				normalizedCmd = 'audit'
-			} else if (commandValue === 'ls') {
+			} else if (commandValue === 'ls' || commandValue === 'auditors' || commandValue === 'info') {
 				normalizedCmd = 'list'
 			} else if (commandValue === 'outline') {
 				normalizedCmd = 'api'
@@ -176,8 +178,15 @@ export class InspectorApp extends ModelAsApp {
 		await this.init()
 
 		if (explicitSubcommandClass) {
+			const isInfoTarget = commandValue === 'info' && this.dir && this.dir !== '.'
 			this.command = new explicitSubcommandClass(
-				{ dir: this.dir, path: this.dir, config: this.config },
+				{
+					dir: isInfoTarget ? '.' : this.dir,
+					path: isInfoTarget ? '.' : this.dir,
+					config: this.config,
+					...(commandValue === 'info' ? { detail: true } : {}),
+					...(isInfoTarget ? { target: this.dir } : {}),
+				},
 				this._
 			)
 		} else if (typeof commandValue === 'string' && !explicitSubcommandClass) {
