@@ -30,6 +30,10 @@ export class DomainAuditor extends AuditorModel {
 			'Redundant explicit file extension in {method}("{path}") in {file} (line {line}). NaN0Web DB resolves formats polymorphically. Omit extension.',
 		missing_model_options_jsdoc:
 			'Missing or invalid constructor options JSDoc (expected Partial<ModelOptions> or ModelAsAppOptions) in {file} ({className}).',
+		hardcoded_field_init:
+			"Hardcoded initialization 'this.{field} = ...' over super(data, options) in {file} ({className}). Use '/** @type {...} Description */ this.{field}' declaration only.",
+		duplicate_underscore_field:
+			"Duplicate schema field 'this._.{field}' in constructor of {file} ({className}). Schema fields belong on 'this', not 'this._'.",
 		platform_not_detected: 'Platform not detected. Skipping domain checks.',
 		domain_ok: 'Domain/UI separation: OK',
 	}

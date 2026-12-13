@@ -28,6 +28,18 @@ export class FastApiApp extends ModelAsApp {
 		default: 'all',
 	}
 
+	static depth = {
+		type: 'number',
+		help: 'Extraction depth (0=classes, 1=signatures, 2=values)',
+		default: 1,
+	}
+
+	static includeValues = {
+		type: 'boolean',
+		help: 'Extract static UI, default, options, and constants',
+		default: false,
+	}
+
 	static only = {
 		type: 'string',
 		help: 'Filter entities: static | async | methods | fields',
@@ -36,7 +48,7 @@ export class FastApiApp extends ModelAsApp {
 
 	static style = {
 		type: 'string',
-		help: 'Outline detail style: short (method(...) # desc) | full (Variant C dictionary with params/result)',
+		help: 'Outline detail style: short | full | card',
 		default: 'short',
 	}
 
@@ -48,7 +60,7 @@ export class FastApiApp extends ModelAsApp {
 
 	static format = {
 		type: 'string',
-		help: 'Output format: nano | json',
+		help: 'Output format: nano | json | card',
 		default: 'nano',
 	}
 
@@ -60,10 +72,12 @@ export class FastApiApp extends ModelAsApp {
 		super(data, options)
 		/** @type {string} Path to source or declaration file (.d.ts / .js) */ this.path
 		/** @type {string} Level of inspection depth: classes | methods | fields | all */ this.level
+		/** @type {number} Extraction depth (0=classes, 1=signatures, 2=values) */ this.depth
+		/** @type {boolean} Extract static UI, default, options, and constants */ this.includeValues
 		/** @type {string} Filter entities: static | async | methods | fields */ this.only
-		/** @type {string} Outline detail style: short | full */ this.style
+		/** @type {string} Outline detail style: short | full | card */ this.style
 		/** @type {boolean} Include imported external dependencies */ this.includeDeps
-		/** @type {string} Output format: nano | json */ this.format
+		/** @type {string} Output format: nano | json | card */ this.format
 	}
 
 	/**
@@ -79,16 +93,29 @@ export class FastApiApp extends ModelAsApp {
 		}
 
 		const discovery = new FastApiDiscovery({}, { db: this.$db })
-
-		// Multiple files detection or glob could trigger progress indicator
-		const isMultiple = targetPath.includes('*') || targetPath.includes(',')
-		if (isMultiple) {
-			yield progress(t(FastApiApp.UI.reading, { path: targetPath }), 0, 'api-discovery')
+		let resolvedPath = targetPath
+		const stat = await this.$db.statDocument(resolvedPath).catch(() => null)
+		if (stat?.isDirectory) {
+			const pkg = await this.$db
+				.loadDocument(this.$db.resolveSync(resolvedPath, 'package.json'), null)
+				.catch(() => null)
+			const entry =
+				pkg?.main || pkg?.exports?.['.']?.import || pkg?.exports?.['.'] || 'src/index.js'
+			resolvedPath = this.$db.resolveSync(resolvedPath, String(entry).replace(/^\.\//, ''))
 		}
 
-		const extracted = await discovery.extractFromFile(targetPath, {
+		const isMultiple = resolvedPath.includes('*') || resolvedPath.includes(',')
+		if (isMultiple) {
+			yield progress(t(FastApiApp.UI.reading, { path: resolvedPath }), 0, 'api-discovery')
+		}
+
+		const depth = Number(this.depth ?? 1)
+		const includeValues = Boolean(this.includeValues || depth >= 2)
+		const extracted = await discovery.extractFromFile(resolvedPath, {
 			level: this.level,
 			only: this.only || undefined,
+			depth,
+			includeValues,
 			includeDeps: this.includeDeps,
 		})
 
@@ -96,6 +123,7 @@ export class FastApiApp extends ModelAsApp {
 			yield progress('', 100, { id: 'api-discovery', stop: 'success' })
 		}
 
+		const effectiveStyle = this.format === 'card' || this.style === 'card' ? 'card' : this.style
 		const outline =
 			this.format === 'json'
 				? JSON.stringify(
@@ -103,14 +131,9 @@ export class FastApiApp extends ModelAsApp {
 						null,
 						2
 					)
-				: discovery.stringify(extracted, { style: /** @type {any} */ (this.style) })
+				: discovery.stringify(extracted, { style: /** @type {any} */ (effectiveStyle) })
 
 		yield show(outline, 'info')
-
-		return result({
-			ok: true,
-			outline,
-			extracted,
-		})
+		return result({ ok: true, outline, extracted })
 	}
 }

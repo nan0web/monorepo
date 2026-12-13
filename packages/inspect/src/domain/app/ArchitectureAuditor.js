@@ -31,13 +31,6 @@ class ArchitectureAuditor extends AuditorModel {
 		issues_found: 'Issues found',
 		starting: 'Starting Architecture Audit in {dir}...',
 		scan_failed: 'Audit scan failed: {error}',
-		writing_report: 'Writing healing report to next.md...',
-		report_written: 'Healing report written to next.md — run recommended subagents',
-		report_title: '# Architecture Healing Report',
-		report_intro: 'The following architectural issues were detected in @[{dir}].',
-		report_issues_title: '## Detected Violations',
-		report_subagents_title: '## Recommended Subagents',
-		report_failed: 'Failed to save report to next.md',
 	}
 
 	static skip = {
@@ -140,7 +133,12 @@ class ArchitectureAuditor extends AuditorModel {
 		const configInclude = Array.isArray(this.config?.include) ? this.config.include : []
 		const includeAliases = configInclude.map((s) => String(s).trim().toLowerCase()).filter(Boolean)
 
-		const configSkip = Array.isArray(this.config?.skip) ? this.config.skip : []
+		const configSkip =
+			typeof this.config?.getSkippedAliases === 'function'
+				? this.config.getSkippedAliases()
+				: Array.isArray(this.config?.skip)
+					? this.config.skip
+					: Object.keys(this.config?.skip || {})
 		const skipAliases = [
 			...(this.skip || '').split(',').map((s) => s.trim().toLowerCase()),
 			...configSkip.map((s) => String(s).trim().toLowerCase()),
@@ -284,111 +282,17 @@ class ArchitectureAuditor extends AuditorModel {
 			(Array.isArray(s.errors) ? s.errors : []).map((e) => ({ auditor: key, ...e }))
 		)
 
-		if (!overallSuccess) {
-			yield progress(t(ArchitectureAuditor.UI.writing_report))
-			const failedAuditors = Object.entries(scores)
-				.filter(([_, s]) => !(s.ok !== undefined ? s.ok : s.success))
-				.map(([key]) => key)
-			const healCmds = failedAuditors.map((key) => `nan0inspect ${key} --fix`)
+		const formattedErrors = allErrors.map((err) => {
+			const loc = err.line
+				? `${err.file || err.check || '?'}:${err.line}`
+				: `${err.file || err.check || '?'}:1`
+			const rule = err.check || err.auditor || 'architecture'
+			const fix = err.suggestion || err.error || ''
+			return `${loc} | ${rule} | ${fix}`
+		})
 
-			// Smart Merge for next.md
-			let existingMdRaw = (await db.loadDocument('next.md').catch(() => '')) || ''
-			const existingMd =
-				typeof existingMdRaw === 'string'
-					? existingMdRaw
-					: existingMdRaw.content || String(existingMdRaw)
-
-			let finalMd = existingMd.trim()
-			if (!finalMd) {
-				finalMd = `${t(ArchitectureAuditor.UI.report_title)}\n\n`
-				const date = new Date().toLocaleString()
-				finalMd += `> **Audit Date**: ${date}\n`
-				finalMd += `> **Health Score**: ${pct}%\n\n`
-				finalMd += `${t(ArchitectureAuditor.UI.report_intro, { dir: this.dir || '.' })}\n\n`
-			}
-
-			// Group errors by auditor
-			const errorsByAuditor = {}
-			for (const err of allErrors) {
-				const auditorKey = err.auditor || 'unknown'
-				if (!errorsByAuditor[auditorKey]) errorsByAuditor[auditorKey] = []
-				errorsByAuditor[auditorKey].push(err)
-			}
-
-			for (const [auditorKey, auditorErrors] of Object.entries(errorsByAuditor)) {
-				const config = auditorsConfig.find((c) => c.key === auditorKey)
-				const auditorTitle = config?.title || auditorKey
-				const auditorHeader = `### ${auditorTitle}`
-
-				if (!finalMd.includes(auditorHeader)) {
-					finalMd += `\n---\n\n${auditorHeader}\n`
-				}
-
-				// Group by boundary + context to avoid redundancy
-				const groupedByContext = {}
-				for (const err of auditorErrors) {
-					const boundaryKey = (err.boundary || []).sort().join(',')
-					const contextKey = (err.context || []).sort().join(',')
-					const key = `${boundaryKey}|${contextKey}`
-					if (!groupedByContext[key]) groupedByContext[key] = []
-					groupedByContext[key].push(err)
-				}
-
-				for (const group of Object.values(groupedByContext)) {
-					let groupMd = ''
-					for (const err of group) {
-						const loc = err.file || err.check || '?'
-						const msg = err.error || 'Unknown error'
-						const taskStr = `- [ ] [${auditorKey}] ${loc}: \`${msg}\`\n`
-
-						// Use a more precise check to avoid partial matches
-						if (!finalMd.includes(taskStr) && !groupMd.includes(taskStr)) {
-							groupMd += taskStr
-							if (err.suggestion) groupMd += `  - **Suggested Fix**: \`${err.suggestion}\`\n`
-						}
-					}
-
-					if (groupMd) {
-						const first = group[0]
-						if (first.boundary?.length) {
-							const boundaryStr = `**Boundary**: ${first.boundary.map((f) => `[@[${f}]](./${f})`).join(', ')}\n`
-							if (!finalMd.includes(boundaryStr) && !groupMd.includes(boundaryStr)) {
-								groupMd += boundaryStr
-							}
-						}
-						if (first.context?.length) {
-							const contextStr = `**Context**: ${first.context.map((f) => `[@[${f}]](./${f})`).join(', ')}\n`
-							if (!finalMd.includes(contextStr) && !groupMd.includes(contextStr)) {
-								groupMd += contextStr
-							}
-						}
-						finalMd += groupMd
-					}
-				}
-			}
-
-			if (healCmds.length > 0) {
-				const subagentsTitle = t(ArchitectureAuditor.UI.report_subagents_title)
-				if (!finalMd.includes(subagentsTitle)) {
-					finalMd += `\n\n${subagentsTitle}\n`
-				}
-				for (const cmd of healCmds) {
-					const cmdStr = `- \`${cmd}\`\n`
-					if (!finalMd.includes(`\`${cmd}\``)) {
-						finalMd += cmdStr
-					}
-				}
-			}
-
-			const nextMdPath = this._.db?.location(this.dir + '/next.md') ?? ''
-			if (nextMdPath) {
-				await db.saveDocument(nextMdPath, finalMd)
-				yield show(t(ArchitectureAuditor.UI.report_written), 'success')
-			} else {
-				yield show(t(ArchitectureAuditor.UI.report_failed), 'warn')
-			}
-		} else {
-			yield show(t('No new tasks added to next.md'), 'success')
+		for (const line of formattedErrors) {
+			yield show(line, 'error')
 		}
 
 		const summaryRows = auditorsConfig.map((config) => {
@@ -417,6 +321,7 @@ class ArchitectureAuditor extends AuditorModel {
 				metrics: { passed: passedCount, total: totalCount, pct },
 				...scores,
 				errors: allErrors,
+				formattedErrors,
 			},
 			overallSuccess
 		)

@@ -11,7 +11,7 @@ models:
 
 ## 🏁 Overview (Огляд)
 
-Впровадження централізованої типізованої конфігураційної моделі `InspectConfig` на базі `Model-as-Schema v2` для пакету `@nan0web/inspect` та адаптація для монорепозиторію банку (`apps/3rdparty/industrialbank`).
+Впровадження централізованої типізованої конфігураційної моделі `InspectConfig` на базі `Model-as-Schema v2` для пакету `@nan0web/inspect` та адаптація для монорепозиторію банку (`apps/3rdparty/bank-app`).
 
 1. **Сувора Модель `InspectConfig` (`extends Model`)**:
    - `skip: string[]` — список аліасів аудиторів, що виключаються з виконання (`['snapshots', ...]`).
@@ -32,8 +32,8 @@ models:
    - Опції з конфігу автоматично інжектуються у відповідні аудитори перед їхнім запуском.
 
 4. **Конфігураційні файли монорепозиторію Industrial Bank**:
-   - `apps/3rdparty/industrialbank/inspect.config.nan0`
-   - `apps/3rdparty/industrialbank/cms/inspect.config.nan0`
+   - `apps/3rdparty/bank-app/inspect.config.nan0`
+   - `apps/3rdparty/bank-app/cms/inspect.config.nan0`
 
 ---
 
@@ -64,8 +64,8 @@ models:
    - `packages/inspect/src/index.js`
    - `packages/inspect/package.json`
 4. **Конфігурація банку:**
-   - `apps/3rdparty/industrialbank/inspect.config.nan0`
-   - `apps/3rdparty/industrialbank/cms/inspect.config.nan0`
+   - `apps/3rdparty/bank-app/inspect.config.nan0`
+   - `apps/3rdparty/bank-app/cms/inspect.config.nan0`
 
 ---
 
@@ -78,7 +78,7 @@ models:
 - [x] **Крок 3: Інтеграція в `ArchitectureAuditor` та `InspectorApp`:**
   - Застосування завантаженого конфігу для фільтрації аудиторів та передачі параметрів у `SnapshotAuditor` / `OlmuiThemingAuditor`.
 - [x] **Крок 4: Створення конфігураційних файлів банку:**
-  - Додавання `inspect.config.nan0` у `apps/3rdparty/industrialbank` та `apps/3rdparty/industrialbank/cms`.
+  - Додавання `inspect.config.nan0` у `apps/3rdparty/bank-app` та `apps/3rdparty/bank-app/cms`.
 - [x] **Крок 5: Перевірка зеленого прогону:**
   - Запуск `node --test releases/3/7/v3.7.0/task.spec.js` та перевірка `pnpm inspect cms` у банку.
 - [x] **Крок 6: Контроль стилю тестів (describe/it) та продуктивності (regex_in_loop):**

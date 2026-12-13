@@ -1,3 +1,10 @@
+---
+description: Zero-Hallucination архітектурний інспектор, аудит якості, автовідновлення (--fix) та MCP-сервер.
+category: devtools
+status: active
+tags: [inspect, audit, mcp, cli, architecture]
+---
+
 # @nan0web/inspect
 
 ## Розширюваність (Custom Inspectors)

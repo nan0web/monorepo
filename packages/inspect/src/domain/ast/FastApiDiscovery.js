@@ -11,6 +11,7 @@ import { Model, NaN0 } from '@nan0web/types'
  * @property {boolean} [isStatic]
  * @property {string} [description]
  * @property {Record<string, any>} [schema]
+ * @property {any} [value]
  */
 
 /**
@@ -26,13 +27,107 @@ import { Model, NaN0 } from '@nan0web/types'
  */
 export class FastApiDiscovery extends Model {
 	/**
-	 * @param {Object} [data]
-	 * @param {Object} [options]
+	 * @param {Partial<FastApiDiscovery>} [data={}]
+	 * @param {Partial<import('@nan0web/types').ModelOptions>} [options={}]
 	 */
 	constructor(data = {}, options = {}) {
 		super(data, options)
 		/** @type {import('@nan0web/db').DB} Injected DB */
 		this.$db = options.db || data.db
+	}
+
+	/**
+	 * Extracts JSDoc comment text from an AST node.
+	 * @param {ts.Node} node
+	 * @returns {string}
+	 * @private
+	 */
+	_getJsDocComment(node) {
+		const jsDoc = /** @type {any} */ (node).jsDoc
+		if (!Array.isArray(jsDoc) || jsDoc.length === 0) return ''
+		return jsDoc
+			.map((doc) => {
+				if (typeof doc.comment === 'string') return doc.comment
+				if (Array.isArray(doc.comment)) return doc.comment.map((c) => c.text).join('')
+				return ''
+			})
+			.filter(Boolean)
+			.join('\n')
+			.trim()
+	}
+
+	/**
+	 * Extracts a literal or shallow object/array value from an AST initializer.
+	 * @param {ts.Expression} node
+	 * @param {ts.SourceFile} sourceFile
+	 * @returns {any}
+	 * @private
+	 */
+	_extractValue(node, sourceFile) {
+		if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+			return node.text
+		}
+		if (ts.isNumericLiteral(node)) return Number(node.text)
+		if (node.kind === ts.SyntaxKind.TrueKeyword) return true
+		if (node.kind === ts.SyntaxKind.FalseKeyword) return false
+		if (ts.isArrayLiteralExpression(node)) {
+			return node.elements.map((el) => this._extractValue(el, sourceFile))
+		}
+		if (ts.isObjectLiteralExpression(node)) {
+			/** @type {Record<string, any>} */
+			const obj = {}
+			for (const prop of node.properties) {
+				if (ts.isPropertyAssignment(prop) && prop.name && prop.initializer) {
+					const pName = prop.name.getText(sourceFile).replace(/^['"]|['"]$/g, '')
+					obj[pName] = this._extractValue(prop.initializer, sourceFile)
+				}
+			}
+			return obj
+		}
+		return node.getText(sourceFile).replace(/^['"]|['"]$/g, '')
+	}
+
+	/**
+	 * Extracts fields and methods from a ClassDeclaration AST node.
+	 * @param {ts.ClassDeclaration} statement
+	 * @param {ts.SourceFile} sourceFile
+	 * @param {boolean} includeValues
+	 * @returns {{ rawFields: MemberInfo[], rawMethods: MemberInfo[] }}
+	 * @private
+	 */
+	_extractClassMembers(statement, sourceFile, includeValues) {
+		/** @type {MemberInfo[]} */ const rawFields = []
+		/** @type {MemberInfo[]} */ const rawMethods = []
+		for (const member of statement.members) {
+			const mods = member.modifiers || []
+			const isStatic = mods.some((m) => m.kind === ts.SyntaxKind.StaticKeyword)
+			const isAsync = mods.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword)
+			const description = this._getJsDocComment(member) || undefined
+			if (ts.isPropertyDeclaration(member) && member.name) {
+				const name = member.name.getText(sourceFile)
+				const type = member.type ? member.type.getText(sourceFile) : undefined
+				let schema
+				let value
+				if (member.initializer) {
+					if (ts.isObjectLiteralExpression(member.initializer)) {
+						schema = this._extractValue(member.initializer, sourceFile)
+					} else if (includeValues) {
+						value = this._extractValue(member.initializer, sourceFile)
+					}
+				}
+				rawFields.push({ name, type, isStatic, isAsync, description, schema, value })
+			} else if (ts.isMethodDeclaration(member) && member.name) {
+				rawMethods.push({
+					name: member.name.getText(sourceFile),
+					returnType: member.type ? member.type.getText(sourceFile) : 'void',
+					parameters: member.parameters.map((p) => p.getText(sourceFile)),
+					isStatic,
+					isAsync,
+					description,
+				})
+			}
+		}
+		return { rawFields, rawMethods }
 	}
 
 	/**
@@ -42,170 +137,95 @@ export class FastApiDiscovery extends Model {
 	 * @param {string} [options.fileName]
 	 * @param {string} [options.level] 'classes' | 'methods' | 'fields' | 'all'
 	 * @param {string} [options.only] 'static' | 'async' | 'methods' | 'fields'
+	 * @param {number} [options.depth] 0=classes, 1=signatures, 2=values
+	 * @param {boolean} [options.includeValues]
 	 * @param {boolean} [options.includeDeps]
-	 * @returns {{ exports: Record<string, ClassContract>, deps?: string[] }}
+	 * @returns {{ exports: Record<string, ClassContract>, deps?: string[], constants?: Record<string, any> }}
 	 */
 	extractFromSource(source, options = {}) {
 		const fileName = options.fileName || 'source.d.ts'
-		const sourceFile = ts.createSourceFile(
-			fileName,
-			source,
-			ts.ScriptTarget.Latest,
-			true // setParentNodes
-		)
-
-		const level = options.level || 'all'
+		const sourceFile = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true)
+		const depth = options.depth !== undefined ? Number(options.depth) : 1
+		const level = options.level || (depth === 0 ? 'classes' : 'all')
 		const only = options.only || null
 		const includeDeps = Boolean(options.includeDeps)
+		const includeValues =
+			options.includeValues !== undefined ? Boolean(options.includeValues) : depth >= 2
 
-		/** @type {Record<string, ClassContract>} */
-		const exports = {}
-		/** @type {string[]} */
-		const deps = []
-
-		/**
-		 * Helper to get JSDoc comments from node.
-		 * @param {ts.Node} node
-		 * @returns {string}
-		 */
-		const getJsDocComment = (node) => {
-			const jsDoc = /** @type {any} */ (node).jsDoc
-			if (Array.isArray(jsDoc) && jsDoc.length > 0) {
-				const comments = jsDoc
-					.map((doc) => {
-						if (typeof doc.comment === 'string') return doc.comment
-						if (Array.isArray(doc.comment)) {
-							return doc.comment.map((c) => c.text).join('')
-						}
-						return ''
-					})
-					.filter(Boolean)
-				return comments.join('\n').trim()
-			}
-			return ''
-		}
+		/** @type {Record<string, ClassContract>} */ const exports = {}
+		/** @type {string[]} */ const deps = []
+		/** @type {Record<string, any>} */ const constants = {}
 
 		for (const statement of sourceFile.statements) {
-			// Extract imports for deps
-			if (includeDeps && ts.isImportDeclaration(statement)) {
-				const moduleSpecifier = statement.moduleSpecifier
-				if (ts.isStringLiteral(moduleSpecifier)) {
-					deps.push(moduleSpecifier.text)
-				}
+			if (
+				includeDeps &&
+				ts.isImportDeclaration(statement) &&
+				ts.isStringLiteral(statement.moduleSpecifier)
+			) {
+				deps.push(statement.moduleSpecifier.text)
 			}
-
-			// Extract classes
-			if (ts.isClassDeclaration(statement) && statement.name) {
-				const className = statement.name.text
-				const classDesc = getJsDocComment(statement)
-
-				/** @type {MemberInfo[]} */
-				const rawFields = []
-				/** @type {MemberInfo[]} */
-				const rawMethods = []
-
-				for (const member of statement.members) {
-					const memberModifiers = member.modifiers || []
-					const isStatic = memberModifiers.some((m) => m.kind === ts.SyntaxKind.StaticKeyword)
-					const isAsync = memberModifiers.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword)
-					const memberDesc = getJsDocComment(member)
-
-					if (ts.isPropertyDeclaration(member) && member.name) {
-						const name = member.name.getText(sourceFile)
-						const type = member.type ? member.type.getText(sourceFile) : undefined
-						/** @type {Record<string, any> | undefined} */
-						let schema = undefined
-
-						// If JS file has static schema object literal initializer (e.g. static dir = { help: "..." })
-						if (member.initializer && ts.isObjectLiteralExpression(member.initializer)) {
-							schema = {}
-							for (const prop of member.initializer.properties) {
-								if (ts.isPropertyAssignment(prop) && prop.name && prop.initializer) {
-									const pName = prop.name.getText(sourceFile)
-									const pVal = prop.initializer.getText(sourceFile).replace(/^['"]|['"]$/g, '')
-									schema[pName] = pVal
-								}
-							}
-						}
-
-						rawFields.push({
-							name,
-							type,
-							isStatic,
-							isAsync,
-							description: memberDesc || undefined,
-							schema,
-						})
-					} else if (ts.isMethodDeclaration(member) && member.name) {
-						const name = member.name.getText(sourceFile)
-						const returnType = member.type ? member.type.getText(sourceFile) : 'void'
-						const parameters = member.parameters.map((p) => p.getText(sourceFile))
-						rawMethods.push({
-							name,
-							returnType,
-							parameters,
-							isStatic,
-							isAsync,
-							description: memberDesc || undefined,
-						})
+			if (includeValues && ts.isVariableStatement(statement)) {
+				for (const decl of statement.declarationList.declarations) {
+					if (ts.isIdentifier(decl.name) && decl.initializer) {
+						constants[decl.name.text] = this._extractValue(decl.initializer, sourceFile)
 					}
 				}
-
-				// Apply 'only' filter
-				let filteredFields = rawFields
-				let filteredMethods = rawMethods
-
-				if (only === 'static') {
-					filteredFields = filteredFields.filter((f) => f.isStatic)
-					filteredMethods = filteredMethods.filter((m) => m.isStatic)
-				} else if (only === 'async') {
-					filteredFields = filteredFields.filter((f) => f.isAsync)
-					filteredMethods = filteredMethods.filter((m) => m.isAsync)
-				} else if (only === 'methods') {
-					filteredFields = []
-				} else if (only === 'fields') {
-					filteredMethods = []
-				}
-
+			}
+			if (ts.isClassDeclaration(statement) && statement.name) {
+				const className = statement.name.text
+				const { rawFields, rawMethods } = this._extractClassMembers(
+					statement,
+					sourceFile,
+					includeValues
+				)
+				const { fields, methods } = this._filterMembers(rawFields, rawMethods, only)
 				/** @type {ClassContract} */
-				const classContract = {
-					name: className,
-					description: classDesc || undefined,
-				}
-
-				// Apply 'level' filter
+				const cls = { name: className, description: this._getJsDocComment(statement) || undefined }
 				if (level === 'all') {
-					classContract.fields = filteredFields
-					classContract.methods = filteredMethods
-				} else if (level === 'methods') {
-					classContract.methods = filteredMethods
-				} else if (level === 'fields') {
-					classContract.fields = filteredFields
-				}
-				// if level === 'classes', we omit both fields and methods
-
-				exports[className] = classContract
+					cls.fields = fields
+					cls.methods = methods
+				} else if (level === 'methods') cls.methods = methods
+				else if (level === 'fields') cls.fields = fields
+				exports[className] = cls
 			}
 		}
 
-		/** @type {{ exports: Record<string, ClassContract>, deps?: string[] }} */
-		const result = { exports }
-		if (includeDeps) {
-			result.deps = deps
-		}
-		return result
+		/** @type {{ exports: Record<string, ClassContract>, deps?: string[], constants?: Record<string, any> }} */
+		const res = { exports }
+		if (includeDeps) res.deps = deps
+		if (includeValues && Object.keys(constants).length > 0) res.constants = constants
+		return res
+	}
+
+	/**
+	 * Filters class fields and methods by 'only' constraint.
+	 * @param {MemberInfo[]} fields
+	 * @param {MemberInfo[]} methods
+	 * @param {string | null} only
+	 * @returns {{ fields: MemberInfo[], methods: MemberInfo[] }}
+	 * @private
+	 */
+	_filterMembers(fields, methods, only) {
+		if (only === 'static')
+			return {
+				fields: fields.filter((f) => f.isStatic),
+				methods: methods.filter((m) => m.isStatic),
+			}
+		if (only === 'async')
+			return { fields: fields.filter((f) => f.isAsync), methods: methods.filter((m) => m.isAsync) }
+		if (only === 'methods') return { fields: [], methods }
+		if (only === 'fields') return { fields, methods: [] }
+		return { fields, methods }
 	}
 
 	/**
 	 * Reads file via injected DB and extracts API contract.
 	 * @param {string} filePath
 	 * @param {Object} [options]
-	 * @returns {Promise<{ exports: Record<string, ClassContract>, deps?: string[] }>}
+	 * @returns {Promise<{ exports: Record<string, ClassContract>, deps?: string[], constants?: Record<string, any> }>}
 	 */
 	async extractFromFile(filePath, options = {}) {
-		if (!this.$db) {
-			throw new Error('FastApiDiscovery: DB not injected')
-		}
+		if (!this.$db) throw new Error('FastApiDiscovery: DB not injected')
 		const doc = await this.$db.loadDocument(filePath)
 		const content = typeof doc === 'string' ? doc : doc?.$content || doc?.content || ''
 		return this.extractFromSource(content, { ...options, fileName: filePath })
@@ -213,7 +233,7 @@ export class FastApiDiscovery extends Model {
 
 	/**
 	 * Formats extracted contract into structured dictionary for NaN0 serialization.
-	 * @param {{ exports: Record<string, ClassContract>, deps?: string[] }} extracted
+	 * @param {{ exports: Record<string, ClassContract>, deps?: string[], constants?: Record<string, any> }} extracted
 	 * @param {Object} [options]
 	 * @param {'short' | 'full'} [options.style]
 	 * @returns {Record<string, any>}
@@ -222,73 +242,106 @@ export class FastApiDiscovery extends Model {
 		const style = options.style || 'short'
 		/** @type {Record<string, any>} */
 		const root = {}
-
-		if (extracted.deps && extracted.deps.length > 0) {
-			root.deps = extracted.deps
-		}
+		if (extracted.deps?.length) root.deps = extracted.deps
+		if (extracted.constants && Object.keys(extracted.constants).length)
+			root.constants = extracted.constants
 
 		for (const [className, cls] of Object.entries(extracted.exports || {})) {
 			/** @type {Record<string, any>} */
 			const classObj = {}
-			if (cls.description) {
-				classObj.description = cls.description
-			}
-
-			if (cls.fields && cls.fields.length > 0) {
+			if (cls.description) classObj.description = cls.description
+			if (cls.fields?.length) {
 				/** @type {Record<string, any>} */
 				const fieldsObj = {}
 				for (const f of cls.fields) {
-					const prefix = f.isStatic ? 'static ' : ''
-					const key = `${prefix}${f.name}`
-					if (style === 'short') {
-						const desc = f.schema?.help || f.description || f.type || ''
-						fieldsObj[key] = desc
-					} else {
-						fieldsObj[key] = {
-							...(f.type ? { type: f.type } : {}),
-							...(f.description ? { description: f.description } : {}),
-							...(f.schema ? f.schema : {}),
-						}
-					}
+					const key = `${f.isStatic ? 'static ' : ''}${f.name}`
+					fieldsObj[key] =
+						style === 'short'
+							? f.schema?.help ||
+								f.description ||
+								f.type ||
+								(f.value !== undefined ? String(f.value) : '')
+							: {
+									...(f.type ? { type: f.type } : {}),
+									...(f.description ? { description: f.description } : {}),
+									...(f.schema || {}),
+									...(f.value !== undefined ? { value: f.value } : {}),
+								}
 				}
 				classObj.fields = fieldsObj
 			}
-
-			if (cls.methods && cls.methods.length > 0) {
+			if (cls.methods?.length) {
 				/** @type {Record<string, any>} */
 				const methodsObj = {}
 				for (const m of cls.methods) {
-					const hasParams = m.parameters && m.parameters.length > 0
-					const sig = `${m.name}(${hasParams ? '...' : ''})`
-					if (style === 'short') {
-						methodsObj[sig] = m.description || ''
-					} else {
-						methodsObj[sig] = {
-							...(m.description ? { description: m.description } : {}),
-							...(hasParams ? { params: m.parameters } : {}),
-							...(m.returnType ? { result: m.returnType } : {}),
-						}
-					}
+					const sig = `${m.name}(${m.parameters?.length ? '...' : ''})`
+					methodsObj[sig] =
+						style === 'short'
+							? m.description || ''
+							: {
+									...(m.description ? { description: m.description } : {}),
+									...(m.parameters?.length ? { params: m.parameters } : {}),
+									...(m.returnType ? { result: m.returnType } : {}),
+								}
 				}
 				classObj.methods = methodsObj
 			}
-
 			root[className] = classObj
 		}
-
 		return root
 	}
 
 	/**
+	 * Formats extracted contract as ultra-compact API Card text (>= 3x smaller than .d.ts).
+	 * @param {{ exports: Record<string, ClassContract>, deps?: string[], constants?: Record<string, any> }} extracted
+	 * @returns {string}
+	 */
+	toApiCard(extracted) {
+		const lines = []
+		for (const [k, v] of Object.entries(extracted.constants || {})) {
+			lines.push(`const ${k}=${JSON.stringify(v)}`)
+		}
+		for (const [name, cls] of Object.entries(extracted.exports || {})) {
+			lines.push(`class ${name}`)
+			for (const f of cls.fields || []) {
+				const prefix = f.isStatic ? 'static ' : ''
+				if (f.schema) {
+					const parts = []
+					if (f.schema.default !== undefined)
+						parts.push(`default=${JSON.stringify(f.schema.default)}`)
+					if (f.schema.options !== undefined)
+						parts.push(`options=${JSON.stringify(f.schema.options)}`)
+					if (!parts.length) {
+						for (const [sk, sv] of Object.entries(f.schema)) {
+							if (sk !== 'help') parts.push(`${sk}=${JSON.stringify(sv)}`)
+						}
+					}
+					lines.push(`  ${prefix}${f.name}: ${parts.join(', ') || f.schema.help || ''}`)
+				} else {
+					const val =
+						f.value !== undefined ? `=${JSON.stringify(f.value)}` : f.type ? `:${f.type}` : ''
+					lines.push(`  ${prefix}${f.name}${val}`)
+				}
+			}
+			for (const m of cls.methods || []) {
+				const params = (m.parameters || []).map((p) => p.split(':')[0].trim()).join(',')
+				const ret = m.returnType && m.returnType !== 'void' ? `->${m.returnType}` : ''
+				lines.push(`  ${m.isAsync ? 'async ' : ''}${m.name}(${params})${ret}`)
+			}
+		}
+		return lines.join('\n')
+	}
+
+	/**
 	 * Formats extracted contract into concise Nano string via NaN0.stringify.
-	 * @param {{ exports: Record<string, ClassContract>, deps?: string[] }} extracted
+	 * @param {{ exports: Record<string, ClassContract>, deps?: string[], constants?: Record<string, any> }} extracted
 	 * @param {Object} [options]
-	 * @param {'short' | 'full'} [options.style]
+	 * @param {'short' | 'full' | 'card'} [options.style]
 	 * @returns {string}
 	 */
 	stringify(extracted, options = {}) {
-		const contractObj = this.toContractObject(extracted, options)
-		return NaN0.stringify(contractObj)
+		if (options.style === 'card') return this.toApiCard(extracted)
+		return NaN0.stringify(this.toContractObject(extracted, options))
 	}
 
 	/**

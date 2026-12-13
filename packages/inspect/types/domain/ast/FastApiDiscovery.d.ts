@@ -8,6 +8,7 @@
  * @property {boolean} [isStatic]
  * @property {string} [description]
  * @property {Record<string, any>} [schema]
+ * @property {any} [value]
  */
 /**
  * @typedef {Object} ClassContract
@@ -21,12 +22,36 @@
  */
 export class FastApiDiscovery extends Model {
     /**
-     * @param {Object} [data]
-     * @param {Object} [options]
+     * @param {Partial<FastApiDiscovery>} [data={}]
+     * @param {Partial<import('@nan0web/types').ModelOptions>} [options={}]
      */
-    constructor(data?: any, options?: any);
+    constructor(data?: Partial<FastApiDiscovery>, options?: Partial<import("@nan0web/types").ModelOptions>);
     /** @type {import('@nan0web/db').DB} Injected DB */
     $db: import("@nan0web/db").DB;
+    /**
+     * Extracts JSDoc comment text from an AST node.
+     * @param {ts.Node} node
+     * @returns {string}
+     * @private
+     */
+    private _getJsDocComment;
+    /**
+     * Extracts a literal or shallow object/array value from an AST initializer.
+     * @param {ts.Expression} node
+     * @param {ts.SourceFile} sourceFile
+     * @returns {any}
+     * @private
+     */
+    private _extractValue;
+    /**
+     * Extracts fields and methods from a ClassDeclaration AST node.
+     * @param {ts.ClassDeclaration} statement
+     * @param {ts.SourceFile} sourceFile
+     * @param {boolean} includeValues
+     * @returns {{ rawFields: MemberInfo[], rawMethods: MemberInfo[] }}
+     * @private
+     */
+    private _extractClassMembers;
     /**
      * Extracts API contract from TypeScript/JavaScript source string.
      * @param {string} source
@@ -34,31 +59,46 @@ export class FastApiDiscovery extends Model {
      * @param {string} [options.fileName]
      * @param {string} [options.level] 'classes' | 'methods' | 'fields' | 'all'
      * @param {string} [options.only] 'static' | 'async' | 'methods' | 'fields'
+     * @param {number} [options.depth] 0=classes, 1=signatures, 2=values
+     * @param {boolean} [options.includeValues]
      * @param {boolean} [options.includeDeps]
-     * @returns {{ exports: Record<string, ClassContract>, deps?: string[] }}
+     * @returns {{ exports: Record<string, ClassContract>, deps?: string[], constants?: Record<string, any> }}
      */
     extractFromSource(source: string, options?: {
         fileName?: string;
         level?: string;
         only?: string;
+        depth?: number;
+        includeValues?: boolean;
         includeDeps?: boolean;
     }): {
         exports: Record<string, ClassContract>;
         deps?: string[];
+        constants?: Record<string, any>;
     };
+    /**
+     * Filters class fields and methods by 'only' constraint.
+     * @param {MemberInfo[]} fields
+     * @param {MemberInfo[]} methods
+     * @param {string | null} only
+     * @returns {{ fields: MemberInfo[], methods: MemberInfo[] }}
+     * @private
+     */
+    private _filterMembers;
     /**
      * Reads file via injected DB and extracts API contract.
      * @param {string} filePath
      * @param {Object} [options]
-     * @returns {Promise<{ exports: Record<string, ClassContract>, deps?: string[] }>}
+     * @returns {Promise<{ exports: Record<string, ClassContract>, deps?: string[], constants?: Record<string, any> }>}
      */
     extractFromFile(filePath: string, options?: any): Promise<{
         exports: Record<string, ClassContract>;
         deps?: string[];
+        constants?: Record<string, any>;
     }>;
     /**
      * Formats extracted contract into structured dictionary for NaN0 serialization.
-     * @param {{ exports: Record<string, ClassContract>, deps?: string[] }} extracted
+     * @param {{ exports: Record<string, ClassContract>, deps?: string[], constants?: Record<string, any> }} extracted
      * @param {Object} [options]
      * @param {'short' | 'full'} [options.style]
      * @returns {Record<string, any>}
@@ -66,21 +106,33 @@ export class FastApiDiscovery extends Model {
     toContractObject(extracted: {
         exports: Record<string, ClassContract>;
         deps?: string[];
+        constants?: Record<string, any>;
     }, options?: {
         style?: "short" | "full";
     }): Record<string, any>;
     /**
+     * Formats extracted contract as ultra-compact API Card text (>= 3x smaller than .d.ts).
+     * @param {{ exports: Record<string, ClassContract>, deps?: string[], constants?: Record<string, any> }} extracted
+     * @returns {string}
+     */
+    toApiCard(extracted: {
+        exports: Record<string, ClassContract>;
+        deps?: string[];
+        constants?: Record<string, any>;
+    }): string;
+    /**
      * Formats extracted contract into concise Nano string via NaN0.stringify.
-     * @param {{ exports: Record<string, ClassContract>, deps?: string[] }} extracted
+     * @param {{ exports: Record<string, ClassContract>, deps?: string[], constants?: Record<string, any> }} extracted
      * @param {Object} [options]
-     * @param {'short' | 'full'} [options.style]
+     * @param {'short' | 'full' | 'card'} [options.style]
      * @returns {string}
      */
     stringify(extracted: {
         exports: Record<string, ClassContract>;
         deps?: string[];
+        constants?: Record<string, any>;
     }, options?: {
-        style?: "short" | "full";
+        style?: "short" | "full" | "card";
     }): string;
     /**
      * Backward compatibility helper for toNanoYaml.
@@ -102,6 +154,7 @@ export type MemberInfo = {
     isStatic?: boolean;
     description?: string;
     schema?: Record<string, any>;
+    value?: any;
 };
 export type ClassContract = {
     name: string;

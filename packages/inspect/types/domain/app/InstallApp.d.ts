@@ -66,9 +66,9 @@ export class InstallApp extends ModelAsApp {
     private _isEditorPresent;
     /**
      * Generates canonical nan0web-inspect MCP server declaration.
-     * @returns {object}
+     * @returns {Promise<object>}
      */
-    getMcpServerConfig(): object;
+    getMcpServerConfig(): Promise<object>;
     /**
      * Safely merges MCP configuration into target file.
      * @param {EditorDef} editor

@@ -26,11 +26,14 @@ export class InspectConfig extends Model {
 	}
 
 	static skip = {
-		help: 'Auditor aliases or names to exclude from execution',
-		type: 'string[]',
+		help: 'Auditor aliases array or { alias: reason } dictionary to exclude from execution',
+		type: 'object',
 		default: [],
-		errorInvalid: 'Property "skip" must be an array of strings',
-		validate: (val) => Array.isArray(val) || InspectConfig.skip.errorInvalid,
+		errorInvalid: 'Property "skip" must be an array of strings or { alias: reason } dictionary',
+		validate: (val) =>
+			Array.isArray(val) ||
+			(Boolean(val) && typeof val === 'object') ||
+			InspectConfig.skip.errorInvalid,
 	}
 
 	static modules = {
@@ -80,8 +83,12 @@ export class InspectConfig extends Model {
 		/** @type {string[]} Whitelist of auditor aliases to run exclusively */
 		this.include = Array.isArray(this.include) ? [...this.include] : this.include
 
-		/** @type {string[]} Auditor aliases to skip */
-		this.skip = Array.isArray(this.skip) ? [...this.skip] : this.skip
+		/** @type {string[] | Record<string, string>} Auditor aliases or { alias: reason } to skip */
+		this.skip = Array.isArray(this.skip)
+			? [...this.skip]
+			: this.skip && typeof this.skip === 'object'
+				? { ...this.skip }
+				: this.skip
 
 		/** @type {Record<string, any>} Module-specific configurations */
 		this.modules =
@@ -135,6 +142,36 @@ export class InspectConfig extends Model {
 			this.rules && typeof this.rules === 'object' && !Array.isArray(this.rules)
 				? { ...this.rules }
 				: this.rules
+	}
+
+	/**
+	 * Returns normalized list of skipped auditor aliases regardless of array or dictionary format.
+	 * @returns {string[]}
+	 */
+	getSkippedAliases() {
+		if (Array.isArray(this.skip)) {
+			return this.skip.map((s) => String(s).trim().toLowerCase()).filter(Boolean)
+		}
+		if (this.skip && typeof this.skip === 'object') {
+			return Object.keys(this.skip)
+				.map((s) => String(s).trim().toLowerCase())
+				.filter(Boolean)
+		}
+		return []
+	}
+
+	/**
+	 * Returns explicit skip reason for an auditor alias if provided in dictionary format.
+	 * @param {string} alias
+	 * @returns {string}
+	 */
+	getSkipReason(alias) {
+		if (!this.skip || Array.isArray(this.skip) || typeof this.skip !== 'object') return ''
+		const lower = String(alias).trim().toLowerCase()
+		for (const [k, v] of Object.entries(this.skip)) {
+			if (k.trim().toLowerCase() === lower) return String(v || '')
+		}
+		return ''
 	}
 
 	/**
@@ -246,25 +283,30 @@ export class InspectConfig extends Model {
 			return null
 		}
 
-		// 1. Global configuration (~/.nan0web/inspect/config.nan0 or similar)
-		try {
-			// First try in db.data for '~/.nan0web/inspect/config.*'
-			let globalDoc = null
-			for (const ext of extensions) {
-				const tildePath = `~/.nan0web/inspect/config${ext}`
-				if (db.data && typeof db.data.get === 'function' && db.data.has(tildePath)) {
-					const doc = db.data.get(tildePath)
-					globalDoc = typeof doc === 'object' ? doc : InspectConfig._parseRaw(String(doc), ext)
-					break
+		// 0. Detect Vault Mode (.nan0vault.nan0 or NAN0_VAULT_ROOT)
+		const isVault = await InspectConfig._isVaultMode(db, targetDir)
+
+		// 1. Global configuration (~/.nan0web/inspect/config.nan0 or similar) — skipped in Vault Mode
+		if (!isVault) {
+			try {
+				// First try in db.data for '~/.nan0web/inspect/config.*'
+				let globalDoc = null
+				for (const ext of extensions) {
+					const tildePath = `~/.nan0web/inspect/config${ext}`
+					if (db.data && typeof db.data.get === 'function' && db.data.has(tildePath)) {
+						const doc = db.data.get(tildePath)
+						globalDoc = typeof doc === 'object' ? doc : InspectConfig._parseRaw(String(doc), ext)
+						break
+					}
 				}
-			}
-			if (!globalDoc) {
-				globalDoc = await tryLoadFile('~/.nan0web/inspect', 'config')
-			}
-			if (globalDoc) {
-				mergedData = merge(mergedData, globalDoc)
-			}
-		} catch {}
+				if (!globalDoc) {
+					globalDoc = await tryLoadFile('~/.nan0web/inspect', 'config')
+				}
+				if (globalDoc) {
+					mergedData = merge(mergedData, globalDoc)
+				}
+			} catch {}
+		}
 
 		// 2. Repo root configuration (<repo_root>/inspect.config.{nan0,yaml,js})
 		let rootDoc = null
@@ -288,5 +330,34 @@ export class InspectConfig extends Model {
 		}
 
 		return new InspectConfig(mergedData, { db })
+	}
+
+	/**
+	 * Detects whether Vault Mode is active via NAN0_VAULT_ROOT or `.nan0vault.nan0` marker.
+	 * @param {any} db
+	 * @param {string} targetDir
+	 * @returns {Promise<boolean>}
+	 * @private
+	 */
+	static async _isVaultMode(db, targetDir) {
+		if (globalThis.process?.env?.NAN0_VAULT_ROOT) return true
+		const marker = '.nan0vault.nan0'
+		if (db.data && typeof db.data.has === 'function' && db.data.has(marker)) return true
+		const parts = String(targetDir || '.')
+			.replace(/^\.\//, '')
+			.split('/')
+			.filter(Boolean)
+		for (let i = parts.length; i >= 0; i--) {
+			const dir = i === 0 ? '.' : parts.slice(0, i).join('/')
+			const candidate = dir === '.' ? marker : `${dir}/${marker}`
+			const stat = await db.statDocument?.(candidate).catch(() => null)
+			if (stat?.exists) return true
+		}
+		if (typeof db.createRootUp === 'function') {
+			const upDb = await db.createRootUp(marker, targetDir || '.').catch(() => null)
+			const stat = await upDb?.statDocument?.(marker).catch(() => null)
+			if (stat?.exists) return true
+		}
+		return false
 	}
 }

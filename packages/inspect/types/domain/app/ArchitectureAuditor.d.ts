@@ -17,13 +17,6 @@ export class ArchitectureAuditor extends AuditorModel {
         issues_found: string;
         starting: string;
         scan_failed: string;
-        writing_report: string;
-        report_written: string;
-        report_title: string;
-        report_intro: string;
-        report_issues_title: string;
-        report_subagents_title: string;
-        report_failed: string;
     };
     static skip: {
         help: string;

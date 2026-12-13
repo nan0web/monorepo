@@ -17,5 +17,6 @@ export { FastApiDiscovery } from "./ast/FastApiDiscovery.js";
 export { FastApiApp } from "./app/FastApiApp.js";
 export { InstallApp } from "./app/InstallApp.js";
 export { DoctorApp } from "./app/DoctorApp.js";
+export { GateApp } from "./app/GateApp.js";
 export { InspectorApp } from "./app/InspectorApp.js";
 export type LanguagePlatform = import("./AuditorModel.js").LanguagePlatform;
