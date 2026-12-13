@@ -1,0 +1,37 @@
+title: Генератор автономних скриптів монтування та GPG-бандлів (v0.3.0)
+version: 0.3.0
+banner:
+  type: banner
+  message: "Zero Node.js у ВМ: POSIX /bin/sh + Argon2id + VeraCrypt + OverlayFS"
+  variant: info
+hero:
+  type: hero
+  title: "@nan0web/vault v0.3.0"
+  subtitle: "Декларативні профілі контейнерів (vault compile) та шифровані GPG-бандли (vault bundle)"
+stats:
+  type: stats
+  items:
+    - label: Моделей
+      value: 4
+    - label: CLI-команд
+      value: 2
+    - label: Контрактних тестів
+      value: 6
+footer:
+  type: footer
+  copyright: "© 2026 NaN•Web"
+  status: готово
+$content:
+  - Banner: true
+  - Hero: true
+    Stats: true
+  - Markdown:
+      content: |
+        ## Огляд
+        Опишіть профіль контейнера у `work.yaml` та згенеруйте самодостатній `/bin/sh`-скрипт:
+        ```sh
+        vault compile work.yaml -o work.sh
+        sudo sh work.sh init
+        sudo sh work.sh mount
+        ```
+  - Footer: true
