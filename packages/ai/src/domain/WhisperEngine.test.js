@@ -2,6 +2,8 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
 	parseMlxProgressLine,
+	buildMlxArgs,
+	sanitizeWhisperOutputName,
 	MLX_MODEL_MAP,
 	MLX_MODEL_META,
 	fetchMlxWhisperModels,
@@ -55,5 +57,23 @@ describe('WhisperEngine: progress parsing & model catalog', () => {
 			},
 		})
 		assert.ok(fallback.length >= 6)
+	})
+
+	it('sanitizeWhisperOutputName replaces dots with underscores', () => {
+		assert.equal(
+			sanitizeWhisperOutputName('2026-12-10 10.27.06_part_000'),
+			'2026-12-10 10_27_06_part_000'
+		)
+	})
+
+	it('buildMlxArgs passes explicit --output-name without dots', () => {
+		const args = buildMlxArgs('/tmp/2026-12-10 10.27.06_part_000.mp3', {
+			model: 'turbo',
+			format: 'json',
+			outputDir: '/tmp',
+		})
+		const idx = args.indexOf('--output-name')
+		assert.notEqual(idx, -1, '--output-name must be present in mlx_whisper args')
+		assert.equal(args[idx + 1], '2026-12-10 10_27_06_part_000')
 	})
 })
