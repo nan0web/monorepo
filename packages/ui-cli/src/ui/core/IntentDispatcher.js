@@ -271,11 +271,18 @@ export default class IntentDispatcher {
 	 * @returns {Promise<void>}
 	 */
 	async logIntent(intent) {
-		this.hideActiveProgress()
 		const message = typeof intent === 'string' ? intent : intent.message
 		if (message === undefined) return
 
 		const level = intent.level || 'info'
+		if (level === 'debug') {
+			if (this.adapter?.console?.level !== 'debug') return
+			this.hideActiveProgress()
+			this.adapter.console.debug?.(String(message))
+			return
+		}
+
+		this.hideActiveProgress()
 		const isRaw = intent.raw || message.includes('compdef') || message.includes('complete -F') || (level === 'info' && !message.includes('\n'))
 
 		if (isRaw) {

@@ -1,5 +1,6 @@
 ---
-description: 🦅 UI-CLI (User Interface Command Line) - Канонічна реалізація термінальних інтерфейсів для екосистеми nan•web.
+description: Канонічний термінальний CLI-адаптер OLMUI (bootstrapApp, інтерактивні форми/промпти, 5-char gutter).
+category: ui
 tags: [ui, cli, terminal, interaction, framework]
 status: active
 locale: uk
