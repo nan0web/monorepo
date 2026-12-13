@@ -258,6 +258,15 @@ export function normalizeWhisperLanguage(lang) {
 }
 
 /**
+ * Sanitize output base name for Whisper CLI so dots do not get truncated.
+ * @param {string} name
+ * @returns {string}
+ */
+export function sanitizeWhisperOutputName(name) {
+	return String(name || 'transcript').replace(/\./g, '_')
+}
+
+/**
  * Build CLI arguments for mlx_whisper.
  * @param {string} audioPath
  * @param {object} [options]
@@ -269,18 +278,24 @@ export function buildMlxArgs(audioPath, options = {}) {
 		language,
 		format = 'txt',
 		outputDir = path.dirname(audioPath),
+		outputName,
 		initialPrompt,
 		conditionOnPreviousText = true,
 	} = options
 	const mlxModel = MLX_MODEL_MAP[model] || model
 	const langCode = normalizeWhisperLanguage(language)
 	const absOutputDir = path.resolve(outputDir)
+	const safeOutputName = sanitizeWhisperOutputName(
+		outputName || path.basename(audioPath, path.extname(audioPath))
+	)
 	const args = [
 		audioPath,
 		'--model',
 		mlxModel,
 		'--output-dir',
 		absOutputDir,
+		'--output-name',
+		safeOutputName,
 		'--output-format',
 		format,
 		'--verbose',
@@ -306,8 +321,9 @@ class MlxWhisperBackend {
 		const { spawn } = await import('node:child_process')
 		const { format = 'txt', outputDir = path.dirname(audioPath), onProgress } = options
 		const baseName = path.basename(audioPath, path.extname(audioPath))
+		const outputName = sanitizeWhisperOutputName(options.outputName || baseName)
 		const absOutputDir = path.resolve(outputDir)
-		const args = buildMlxArgs(audioPath, options)
+		const args = buildMlxArgs(audioPath, { ...options, outputName })
 
 		return new Promise((resolve, reject) => {
 			const proc = spawn('mlx_whisper', args, {
@@ -333,8 +349,8 @@ class MlxWhisperBackend {
 
 			proc.on('close', (code) => {
 				if (code === 0) {
-					const filePaths = buildFilePaths(format, baseName, absOutputDir)
-					resolve({ outputDir: absOutputDir, baseName, format, filePaths })
+					const filePaths = buildFilePaths(format, outputName, absOutputDir)
+					resolve({ outputDir: absOutputDir, baseName: outputName, format, filePaths })
 				} else {
 					const errStr =
 						stderrBuf.split('\n').find((l) => l.toLowerCase().includes('error')) ||

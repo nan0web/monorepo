@@ -183,7 +183,7 @@ describe('computeModelScore — Multiplicative Matrix', () => {
 		)
 	})
 
-	it('eaukraine.eu scenario: free strategy does NOT filter :free models', () => {
+	it('news portal scenario: free strategy does NOT filter :free models', () => {
 		const models = [
 			{
 				id: 'qwen-3-235b-a22b',
