@@ -1,14 +1,12 @@
 ---
 version: 3.8.0
 type: minor
-status: active
+status: closed
 locale: uk
 models:
   - TodoCommand
   - TaskModel
   - MarkdownRoundTripAuditor
-  - Scanner
-  - ListCommand
 ---
 
 # 🚀 Release v3.8.0: Task AST Engine, Zero-Drift Auditor & Deterministic TodoCommand (@nan0web/release)
@@ -23,8 +21,6 @@ models:
 3. **`TodoCommand` (`ModelAsApp`)**:
    - Мультиформатний зріз завдань (`--format=cli|json|md|text`).
    - Детерміновані безпечні мутації стану (`--done`, `--undo`) через інжектовану базу `this.$db`.
-4. **i18n та Scanner / ListCommand вдосконалення**:
-   - Стандартизація Scanner та рендеринг списків.
 
 ---
 

@@ -1,3 +1,10 @@
+---
+description: Рушій PM-as-Code: Git-native, GPG-підписані, test-driven релізи та контрактні .spec.js тести.
+category: devtools
+status: active
+tags: [release, pm-as-code, tdd, cli]
+---
+
 # @nan0web/release
 
 > **Версія**: 1.0.1  
