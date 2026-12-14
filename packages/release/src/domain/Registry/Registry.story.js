@@ -12,7 +12,7 @@ packages/release
 
 # apps
 apps/release.app
-apps/3rdparty/industrialbank/bank
+apps/3rdparty/example-bank/bank
 `
 		const db = new DB({
 			predefined: [
@@ -20,7 +20,7 @@ apps/3rdparty/industrialbank/bank
 				['package.json', { name: '@nan0web/monorepo', version: '1.0.0' }],
 				['packages/release/package.json', { name: '@nan0web/release', version: '3.3.0' }],
 				['apps/release.app/package.json', { name: 'release.app', version: '0.1.0' }],
-				['apps/3rdparty/industrialbank/bank/package.json', { name: '@industrialbank/bank', version: '3.3.0' }],
+				['apps/3rdparty/example-bank/bank/package.json', { name: '@example-bank/bank', version: '3.3.0' }],
 			],
 		})
 		await db.connect()
@@ -45,8 +45,8 @@ apps/3rdparty/industrialbank/bank
 			version: '0.1.0',
 		})
 		assert.deepEqual(projects[3], {
-			path: 'apps/3rdparty/industrialbank/bank',
-			name: '@industrialbank/bank',
+			path: 'apps/3rdparty/example-bank/bank',
+			name: '@example-bank/bank',
 			version: '3.3.0',
 		})
 	})

@@ -2,7 +2,7 @@
 name: release
 version: 3.8.0
 type: minor
-status: active
+status: closed
 locale: uk
 models:
   - TodoCommand

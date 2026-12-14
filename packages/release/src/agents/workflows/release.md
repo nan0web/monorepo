@@ -17,7 +17,7 @@ description: AGRP Release Workflow — реалізація ТЗ через ко
 
 Перед створенням релізу ОБОВ'ЯЗКОВО перевір екосистему:
 
-1. Прочитай `packages/index.md` та `apps/index.md` щоб уникнути дублювання.
+1. Прочитай `packages/README.md` та `apps/README.md` щоб уникнути дублювання.
 2. Використовуй `grep` або `find` для пошуку існуючих рішень.
 
 Визнач версію та scope. Перевір існуючі релізи (шлях: `releases/{major}/{minor}/vX.Y.Z/`):
