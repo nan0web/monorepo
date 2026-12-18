@@ -1,4 +1,5 @@
 import { ModelAsApp, show, result, progress } from '@nan0web/ui'
+import { CirclesCommand } from './CirclesCommand.js'
 import { FractalContactBookModel } from './FractalContactBookModel.js'
 import { ChatRepoModel, parseMessageMarkdown, resolveChatShardUri } from './ChatRepoModel.js'
 import { CrystallizeModel } from './CrystallizeModel.js'
@@ -27,9 +28,10 @@ export class InitCommand extends ModelAsApp {
 	}
 	static author = { help: 'Contact soulId', default: '' }
 	static circle = {
-		help: '7iOS circle (7i, kinship, partner, law, community, service, inbox)',
+		help: 'Target we/ circle (configured via circles command or $db)',
 		default: '7i',
 	}
+	static circles = { help: 'Custom comma-separated we/ circles', default: '' }
 	static bootstrap = { help: 'Bootstrap Day 1 tree from tour/01', default: false }
 	static tourDir = { help: 'Tour template directory', default: 'docs/uk/tour/01' }
 	static dryRun = { help: 'Simulate initialization without writing files', default: false }
@@ -41,7 +43,8 @@ export class InitCommand extends ModelAsApp {
 	constructor(data = {}, options = {}) {
 		super(data, options)
 		/** @type {string} Contact soulId */ this.author
-		/** @type {string} 7iOS circle */ this.circle
+		/** @type {string} Target we/ circle */ this.circle
+		/** @type {string} Custom comma-separated we/ circles */ this.circles
 		/** @type {boolean} Bootstrap Day 1 tree */ this.bootstrap
 		/** @type {string} Tour template directory */ this.tourDir
 		/** @type {boolean} Dry run mode */ this.dryRun
@@ -49,6 +52,9 @@ export class InitCommand extends ModelAsApp {
 
 	async *run() {
 		const book = new FractalContactBookModel({}, { db: this.$db })
+		if (this.circles && !this.dryRun) {
+			await book.setCircles(this.circles)
+		}
 		if (this.bootstrap || !this.author) {
 			const summary = await book.bootstrapDayOneTree({
 				tourDir: this.tourDir,
@@ -500,7 +506,7 @@ export class CommunicationApp extends ModelAsApp {
 
 	static command = {
 		help: 'Command to execute',
-		options: [InitCommand, SendCommand, ViewCommand, CrystallizeCommand, SyncCommand, WatchCommand],
+		options: [InitCommand, CirclesCommand, SendCommand, ViewCommand, CrystallizeCommand, SyncCommand, WatchCommand],
 		positional: true,
 		default: ViewCommand,
 	}
