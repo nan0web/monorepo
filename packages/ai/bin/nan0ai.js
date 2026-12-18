@@ -2,9 +2,9 @@
 
 /**
  * nan0ai — Unified CLI for @nan0web/ai (OLMUI Edition)
- * All logic is dispatched via AiAppModel.
+ * Re-export wrapper delegating to @nan0web/cnai
  */
-import { AiAppModel } from '../src/domain/AiAppModel.js'
+import { AiAppModel } from '@nan0web/cnai/app'
 import { bootstrapApp } from '@nan0web/ui-cli'
 import DBFS from '@nan0web/db-fs'
 import os from 'node:os'
