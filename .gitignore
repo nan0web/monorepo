@@ -74,3 +74,6 @@ logs/
 # Releases dashboard
 /releases.txt
 /apps/release.app/play/index.html
+
+next.md
+**/next.md
