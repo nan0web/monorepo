@@ -1,0 +1,33 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "entry": [
+    "src/index.js",
+    "bin/nan0ai.js",
+    "src/README.md.js"
+  ],
+  "project": ["src/**/*.js", "bin/*.js"],
+  "ignore": [
+    "bin/*.js",
+    "releases/**/*.js",
+    "src/**/*.story.js",
+    "src/README.md.js",
+    "types/**/*.d.ts"
+  ],
+  "ignoreDependencies": [
+    "@ai-sdk/cerebras",
+    "@ai-sdk/google",
+    "@ai-sdk/groq",
+    "@ai-sdk/huggingface",
+    "@ai-sdk/mistral",
+    "@ai-sdk/openai",
+    "@openrouter/ai-sdk-provider",
+    "@nan0web/ui",
+    "@nan0web/ui-cli",
+    "@nan0web/i18n",
+    "@modelcontextprotocol/sdk",
+    "@nan0web/db-fs"
+  ],
+  "rules": {
+    "duplicates": "off"
+  }
+}
