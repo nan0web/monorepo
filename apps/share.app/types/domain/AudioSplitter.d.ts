@@ -19,6 +19,35 @@ export class AudioSplitter extends ModelAsApp {
      */
     static probeDuration(inputPath: string, options?: any): Promise<number | null>;
     /**
+     * Resolves port and extracts audio track from a video file.
+     * @param {string} inputPath
+     * @param {string} outputPath
+     * @param {Object} [options]
+     * @returns {Promise<string>}
+     */
+    static extractAudio(inputPath: string, outputPath: string, options?: any): Promise<string>;
+    /**
+     * Resolves port and probes audio stream metadata.
+     * @param {string} inputPath
+     * @param {Object} [options]
+     * @returns {Promise<{ duration: number|null, codecName: string, bitRate: number, sampleRate: number, channels: number }>}
+     */
+    static probeAudioInfo(inputPath: string, options?: any): Promise<{
+        duration: number | null;
+        codecName: string;
+        bitRate: number;
+        sampleRate: number;
+        channels: number;
+    }>;
+    /**
+     * Resolves port and converts audio file to target format with progress callback.
+     * @param {string} inputPath
+     * @param {string} outputPath
+     * @param {Object} [options]
+     * @returns {Promise<string>}
+     */
+    static convertAudio(inputPath: string, outputPath: string, options?: any): Promise<string>;
+    /**
      * Merge overlapping chunk transcripts with deduplication.
      * Pure domain algorithm.
      * @param {string[]} transcripts

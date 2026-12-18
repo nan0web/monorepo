@@ -11,6 +11,15 @@ import { bootstrapApp } from '@nan0web/ui-cli'
 import { ShareAppCLI } from '../src/index.js'
 import { ToolCheckerPort } from '../src/ports/ToolCheckerPort.js'
 
+for (let i = 2; i < process.argv.length; i++) {
+	if (process.argv[i] === '--cookies') {
+		const next = process.argv[i + 1]
+		if (!next || next.startsWith('-') || /^https?:\/\//.test(next)) {
+			process.argv[i] = '--cookies=true'
+		}
+	}
+}
+
 bootstrapApp(ShareAppCLI, {
 	root: '.',
 	toolChecker: ToolCheckerPort,

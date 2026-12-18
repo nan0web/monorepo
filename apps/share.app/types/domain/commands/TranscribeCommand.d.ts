@@ -1,7 +1,7 @@
 /**
  * @typedef {object} TranscribeCommandOptions
  * @property {string} [input] - Input audio/video file or glob pattern (e.g. "* / * / * /in/*.{mp3|m4a}")
- * @property {string|string[]} [format='text'] - Output format(s): text, json, sbv, srt, vtt
+ * @property {string|string[]} [format='text'] - Output format(s): text, md, json, sbv, srt, vtt
  * @property {string} [language='auto'] - Language code (uk, en, auto)
  * @property {string} [quality='medium'] - Whisper model size (tiny, base, small, medium, large, turbo)
  * @property {boolean} [force=false] - Overwrite existing target derivative files
@@ -31,6 +31,13 @@ export class TranscribeCommand extends ModelAsApp {
         embeddedMetadata: string;
     };
     static MEDIA_EXTENSIONS: string[];
+    static IMAGE_EXTENSIONS: string[];
+    /**
+     * Checks whether a file path is a supported image for OCR transcription.
+     * @param {string} filePath
+     * @returns {boolean}
+     */
+    static isImageFile(filePath: string): boolean;
     static input: {
         type: string;
         required: boolean;
@@ -98,6 +105,11 @@ export class TranscribeCommand extends ModelAsApp {
         alias: string;
         help: string;
     };
+    static vocab: {
+        type: string;
+        required: boolean;
+        help: string;
+    };
     static noConditionOnPreviousText: {
         type: string;
         required: boolean;
@@ -110,6 +122,40 @@ export class TranscribeCommand extends ModelAsApp {
         required: boolean;
         default: number;
         alias: string;
+        help: string;
+    };
+    static output: {
+        type: string;
+        required: boolean;
+        help: string;
+    };
+    static cookies: {
+        type: string;
+        required: boolean;
+        help: string;
+    };
+    static provider: {
+        type: string;
+        required: boolean;
+        default: string;
+        help: string;
+    };
+    static apiKey: {
+        type: string;
+        required: boolean;
+        alias: string;
+        help: string;
+    };
+    static subtitles: {
+        type: string;
+        required: boolean;
+        default: string;
+        help: string;
+    };
+    static diarize: {
+        type: string;
+        required: boolean;
+        default: boolean;
         help: string;
     };
     /**
@@ -132,12 +178,35 @@ export class TranscribeCommand extends ModelAsApp {
      */
     static expandBraces(pattern: string): string[];
     /**
-     * Resolves matching document paths from an In-Memory DB using expandBraces and glob matching.
-     * @param {import('@nan0web/db').DB} db
+     * Extracts static directory prefix before first wildcard or brace.
      * @param {string} pattern
+     * @returns {string}
+     */
+    static _resolveBaseDir(pattern: string): string;
+    /**
+     * Collects candidate document paths from db.findStream and in-memory caches.
+     * @param {import('@nan0web/db').DB} db
+     * @param {string} baseDir
      * @returns {Promise<string[]>}
      */
-    static findMatchingFiles(db: import("@nan0web/db").DB, pattern: string): Promise<string[]>;
+    static _collectDbDocs(db: import("@nan0web/db").DB, baseDir: string): Promise<string[]>;
+    /**
+     * Extracts positional input arguments from raw CLI argv when data._ is not provided.
+     * @param {string[]} [argv]
+     * @returns {string[]}
+     */
+    static extractPositionalInputs(argv?: string[]): string[];
+    /**
+     * Resolves matching document paths from DB (findStream or In-Memory) using expandBraces and glob matching.
+     * @param {import('@nan0web/db').DB} db
+     * @param {string} pattern
+     * @param {object} [options={}]
+     * @param {string} [options.homeDir]
+     * @returns {Promise<string[]>}
+     */
+    static findMatchingFiles(db: import("@nan0web/db").DB, pattern: string, options?: {
+        homeDir?: string;
+    }): Promise<string[]>;
     /**
      * Formats Whisper transcription result to the target extension format.
      * @param {object} whisperResult
@@ -221,10 +290,26 @@ export class TranscribeCommand extends ModelAsApp {
     noConditionOnPreviousText: boolean;
     /** @type {number} Audio chunk duration in seconds */
     chunkDuration: number;
+    /** @type {string|undefined} Output file path */
+    output: string | undefined;
+    /** @type {string|boolean|undefined} Cookies browser/path or true */
+    cookies: string | boolean | undefined;
+    /** @type {string} Transcription provider (mlx|deepgram) */
+    provider: string;
+    /** @type {string|undefined} API key for remote provider */
+    apiKey: string | undefined;
+    /** @type {string} Subtitles mode (auto|skip|only) */
+    subtitles: string;
+    /** @type {boolean} Enable speaker diarization */
+    diarize: boolean;
     /** @type {typeof WhisperTranscriptionService} Injected Whisper transcription service */
     $whisperService: typeof WhisperTranscriptionService;
+    /** @type {typeof ImageOcrService} Injected Image OCR service */
+    $ocrService: typeof ImageOcrService;
     /** @type {Function} Injected metadata embedder */
     $embedder: Function;
+    /** @type {string[]} Additional positional inputs from unquoted glob expansion */
+    $extraInputs: string[];
     /**
      * Returns normalized array of output format strings.
      * @returns {string[]}
@@ -252,7 +337,7 @@ export type TranscribeCommandOptions = {
      */
     input?: string;
     /**
-     * - Output format(s): text, json, sbv, srt, vtt
+     * - Output format(s): text, md, json, sbv, srt, vtt
      */
     format?: string | string[];
     /**
@@ -278,3 +363,4 @@ export type TranscribeCommandOptions = {
 };
 import { ModelAsApp } from '@nan0web/ui-cli';
 import { WhisperTranscriptionService } from '../analysis/WhisperTranscriptionService.js';
+import { ImageOcrService } from '../analysis/ImageOcrService.js';

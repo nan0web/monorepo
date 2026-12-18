@@ -1,4 +1,16 @@
 import { MediaDownloadModel } from '../MediaDownloadModel.js'
+import { AudioSplitter } from '../AudioSplitter.js'
+import { TransformPipeline } from '../transform/TransformPipeline.js'
+import {
+	UrlToSubtitlesTransformer,
+	SubtitlesToTranscriptTransformer,
+	UrlToAudioTransformer,
+	UrlToVideoTransformer,
+	VideoToAudioTransformer,
+	SpeechToTextTransformer,
+	TranscriptTranslateTransformer,
+} from '../transform/MediaTransformers.js'
+import { removeTempFile } from '../../ports/AudioReaderPort.js'
 import { progress, show } from '@nan0web/ui'
 
 /**
@@ -52,6 +64,109 @@ export class WhisperTranscriptionService {
 			} catch {}
 		}
 
+		if (String(options.provider || 'mlx').toLowerCase() === 'deepgram') {
+			return yield* WhisperTranscriptionService._transcribeViaPipeline(options, transcriptPath, async function* (artifact) {
+				let sttFn = options.deepgramTranscribe
+				if (!sttFn) {
+					const { DeepgramTranscriptionService } = await import('./DeepgramTranscriptionService.js')
+					sttFn = DeepgramTranscriptionService.transcribe
+				}
+				const durationSec =
+					Number(options.durationSec) > 0
+						? Number(options.durationSec)
+						: (await AudioSplitter.probeDuration(artifact.value, { splitter: options.splitter }).catch(() => 0)) || 0
+				const res = yield* sttFn({ ...options, url: artifact.value, durationSec, transcriptPath })
+				return { kind: 'transcript', value: res?.data || res?.whisperJson || res }
+			})
+		}
+
+		if (
+			!options.downloadModel &&
+			['url', 'video', 'subtitles'].includes(TransformPipeline.detectArtifactKind(url))
+		) {
+			return yield* WhisperTranscriptionService._transcribeViaPipeline(options, transcriptPath, async function* (artifact) {
+				const res = yield* WhisperTranscriptionService._runMlxModel({ ...options, url: artifact.value }, transcriptPath)
+				return { kind: 'transcript', value: res?.whisperJson }
+			})
+		}
+
+		return yield* WhisperTranscriptionService._runMlxModel(options, transcriptPath)
+	}
+
+	/**
+	 * Executes transcription through the polymorphic TransformPipeline.
+	 * @param {object} options
+	 * @param {string} transcriptPath
+	 * @param {Function} sttRunFn
+	 * @returns {AsyncGenerator<any, { whisperJson: object|null, transcriptPath: string }, any>}
+	 */
+	static async *_transcribeViaPipeline(options, transcriptPath, sttRunFn) {
+		const db = options.db || options.context?.db
+		const t = options.t || ((s) => s)
+		const tempDir = options.tempDir || './tmp'
+		const cleanup = options.cleanup || removeTempFile
+		const subMode = options.subtitles || 'auto'
+		const transformers = [
+			...(subMode !== 'skip'
+				? [
+						new UrlToSubtitlesTransformer({ downloader: options.downloader, tempDir, language: options.language, cookies: options.cookies, cleanup }),
+						new SubtitlesToTranscriptTransformer(),
+					]
+				: []),
+			...(subMode !== 'only'
+				? [
+						new UrlToAudioTransformer({ downloader: options.downloader, tempDir, cookies: options.cookies, cleanup }),
+						new UrlToVideoTransformer({ downloader: options.downloader, tempDir, cookies: options.cookies, saveVideo: options.saveVideo, cleanup }),
+						new VideoToAudioTransformer({ splitter: options.splitter, tempDir, cleanup }),
+						new SpeechToTextTransformer({
+							provider: options.provider || 'mlx',
+							providerService:
+								String(options.provider || '').toLowerCase() === 'deepgram'
+									? (await import('./DeepgramTranscriptionService.js')).DeepgramTranscriptionService
+									: null,
+							splitter: options.splitter,
+							tempDir,
+							cleanup,
+							convertFormat: options.convertFormat,
+							runFn: sttRunFn,
+						}),
+					]
+				: []),
+		]
+		const pipeline = new TransformPipeline({
+			input: options.url,
+			targetType: 'transcript',
+			transformers,
+			context: options.context,
+		})
+		let artifact = yield* pipeline.run()
+		if (artifact?.value && options.language && options.language !== 'auto' && artifact.value.language !== options.language) {
+			const translator = new TranscriptTranslateTransformer({ targetLanguage: options.language, translator: options.translator })
+			artifact = yield* translator.run(artifact)
+		}
+		const whisperJson = artifact?.value || null
+		if (whisperJson && options.saveCache !== false && db && typeof db.saveDocument === 'function') {
+			await db.saveDocument(transcriptPath, JSON.stringify(whisperJson, null, 2))
+			yield show(t('✅ Transcription completed and saved to {path}', { path: transcriptPath }), 'success')
+		}
+		return { whisperJson, transcriptPath }
+	}
+
+	/**
+	 * Runs local MLX Whisper transcription via MediaDownloadModel.
+	 * @param {object} options
+	 * @param {string} transcriptPath
+	 * @returns {AsyncGenerator<any, { whisperJson: object|null, transcriptPath: string }, any>}
+	 */
+	static async *_runMlxModel(options, transcriptPath) {
+		const { url, language = 'auto', t, context } = options
+		const db = options.db || context?.db
+		const basename = (filePath) =>
+			db && typeof db.basename === 'function'
+				? db.basename(filePath)
+				: (filePath || '').split('/').filter(Boolean).pop() || ''
+		let whisperJson = null
+
 		if (!options.silentHeader) {
 			yield show(t('🎙️ Audio extraction & Whisper transcription ({name})...', { name: basename(url) }), 'info')
 		}
@@ -69,6 +184,7 @@ export class WhisperTranscriptionService {
 					quality: options.quality || 'medium',
 					format: 'json',
 					language,
+					cookies: options.cookies,
 					initialPrompt: options.initialPrompt,
 					conditionOnPreviousText: options.conditionOnPreviousText ?? true,
 					chunkDuration: options.chunkDuration || 300,

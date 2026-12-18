@@ -50,6 +50,19 @@ export class YouTubeDownloader extends ModelAsApp {
         title: string;
     }>;
     /**
+     * Resolves port and downloads subtitles if available.
+     * @param {string} url - Video URL.
+     * @param {string} [outputDir='/tmp'] - Target directory.
+     * @param {Object} [options] - Options context containing injected port, cookies, language.
+     * @returns {Promise<{ content: string, format: string, language: string, filePath?: string } | null>}
+     */
+    static downloadSubtitles(url: string, outputDir?: string, options?: any): Promise<{
+        content: string;
+        format: string;
+        language: string;
+        filePath?: string;
+    } | null>;
+    /**
      * @param {Object} [options]
      * @returns {Promise<any>}
      */

@@ -23,7 +23,7 @@ export class AudioSplitterPort extends AudioSplitter {
 			throw new Error(`Input file not found: ${inputPath}`)
 		}
 
-		const baseName = path.basename(inputPath, path.extname(inputPath))
+		const baseName = path.basename(inputPath, path.extname(inputPath)).replace(/\./g, '_')
 		const totalDuration = await this.probeDuration(inputPath)
 
 		const ext = path.extname(inputPath) || '.mp3'
@@ -66,7 +66,7 @@ export class AudioSplitterPort extends AudioSplitter {
 
 	static async _splitFallback(inputPath, { segmentDuration, outputDir, onProgress }) {
 		const ext = path.extname(inputPath) || '.mp3'
-		const baseName = path.basename(inputPath, ext)
+		const baseName = path.basename(inputPath, ext).replace(/\./g, '_')
 		const segmentPattern = path.join(outputDir, `${baseName}_part_%03d${ext}`)
 
 		await new Promise((resolve, reject) => {
@@ -141,5 +141,113 @@ export class AudioSplitterPort extends AudioSplitter {
 			})
 			proc.on('error', reject)
 		})
+	}
+
+	/**
+	 * Extracts audio track from a video file into MP3 format via ffmpeg.
+	 * @param {string} inputPath
+	 * @param {string} outputPath
+	 * @returns {Promise<string>}
+	 */
+	static async extractAudio(inputPath, outputPath) {
+		fs.mkdirSync(path.dirname(outputPath), { recursive: true })
+		await new Promise((resolve, reject) => {
+			const proc = spawn('ffmpeg', [
+				'-y',
+				'-i', inputPath,
+				'-vn',
+				'-acodec', 'libmp3lame',
+				'-q:a', '4',
+				outputPath,
+			], { stdio: ['ignore', 'pipe', 'pipe'] })
+
+			let stderrBuf = ''
+			proc.stderr.on('data', (chunk) => { stderrBuf += chunk.toString() })
+
+			proc.on('close', (code) => {
+				if (code === 0) resolve()
+				else reject(new Error(`ffmpeg extractAudio exit ${code}\n${stderrBuf.slice(-300)}`))
+			})
+			proc.on('error', reject)
+		})
+		return outputPath
+	}
+
+	/**
+	 * Probes audio stream metadata (duration, codecName, bitRate, sampleRate, channels).
+	 * @param {string} inputPath
+	 * @returns {Promise<{ duration: number|null, codecName: string, bitRate: number, sampleRate: number, channels: number }>}
+	 */
+	static async probeAudioInfo(inputPath) {
+		try {
+			const stdout = await new Promise((resolve, reject) => {
+				const proc = spawn('ffprobe', [
+					'-v', 'error', '-select_streams', 'a:0',
+					'-show_entries', 'stream=codec_name,bit_rate,sample_rate,channels:format=duration,bit_rate',
+					'-of', 'json', inputPath,
+				])
+				let out = ''
+				proc.stdout.on('data', (c) => { out += c.toString() })
+				proc.on('close', (code) => (code === 0 ? resolve(out) : reject(new Error('ffprobe failed'))))
+				proc.on('error', reject)
+			})
+			const data = JSON.parse(stdout || '{}')
+			const stream = data.streams?.[0] || {}
+			const dur = parseFloat(data.format?.duration)
+			return {
+				duration: Number.isFinite(dur) ? dur : null,
+				codecName: String(stream.codec_name || '').toLowerCase(),
+				bitRate: Number(stream.bit_rate || data.format?.bit_rate) || 0,
+				sampleRate: Number(stream.sample_rate) || 0,
+				channels: Number(stream.channels) || 0,
+			}
+		} catch {
+			return { duration: null, codecName: '', bitRate: 0, sampleRate: 0, channels: 0 }
+		}
+	}
+
+	/**
+	 * Converts audio file to target format (.mp3 or .wav) with real-time ffmpeg progress.
+	 * @param {string} inputPath
+	 * @param {string} outputPath
+	 * @param {{ format?: string, durationSec?: number, onProgress?: Function }} [options={}]
+	 * @returns {Promise<string>}
+	 */
+	static async convertAudio(inputPath, outputPath, options = {}) {
+		fs.mkdirSync(path.dirname(outputPath), { recursive: true })
+		const format = String(options.format || path.extname(outputPath) || '.mp3').toLowerCase()
+		const codecArgs = format === '.wav' || format === 'wav'
+			? ['-acodec', 'pcm_s16le', '-ar', '16000', '-ac', '1']
+			: ['-acodec', 'libmp3lame', '-q:a', '4']
+		const totalTime = Number(options.durationSec) > 0
+			? Number(options.durationSec)
+			: (await this.probeDuration(inputPath)) || 0
+
+		await new Promise((resolve, reject) => {
+			const proc = spawn('ffmpeg', [
+				'-y', '-i', inputPath, '-vn', ...codecArgs,
+				'-progress', 'pipe:1', '-nostats', outputPath,
+			], { stdio: ['ignore', 'pipe', 'pipe'] })
+			let stderrBuf = ''
+			proc.stdout.on('data', (chunk) => {
+				const match = chunk.toString().match(/out_time_us=(\d+)/)
+				if (match && totalTime > 0 && options.onProgress) {
+					const currentTime = Number(match[1]) / 1_000_000
+					const percent = Math.min(99, Math.max(0, Math.round((currentTime / totalTime) * 100)))
+					options.onProgress({ percent, currentTime, totalTime })
+				}
+			})
+			proc.stderr.on('data', (c) => { stderrBuf += c.toString() })
+			proc.on('close', (code) => {
+				if (code === 0) {
+					options.onProgress?.({ percent: 100, currentTime: totalTime, totalTime })
+					resolve()
+				} else {
+					reject(new Error(`ffmpeg convertAudio exit ${code}\n${stderrBuf.slice(-300)}`))
+				}
+			})
+			proc.on('error', reject)
+		})
+		return outputPath
 	}
 }

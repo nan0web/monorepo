@@ -56,7 +56,7 @@ export class DriveBatchTranscribeCommand extends ModelAsApp {
      * @returns {string[]}
      */
     _collectVideos(dir: string): string[];
-    run(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent | import("@nan0web/ui/src/core/Intent.js").ProgressIntent, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
+    run(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ProgressIntent | import("@nan0web/ui/src/core/Intent.js").ShowIntent, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
     /**
      * Formats Whisper segments into standard SRT string.
      * @param {Array<{ start: number, end: number, text: string }>} segments

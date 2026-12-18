@@ -31,5 +31,5 @@ export class ArticlePipelineService {
         article?: boolean;
         t: Function;
         db?: import("@nan0web/db").DB;
-    }): AsyncGenerator<string | import("@nan0web/ui/src/core/Intent.js").ShowIntent | import("@nan0web/ui/src/core/Intent.js").ProgressIntent, void, unknown>;
+    }): AsyncGenerator<string | import("@nan0web/ui/src/core/Intent.js").ProgressIntent | import("@nan0web/ui/src/core/Intent.js").ShowIntent, void, unknown>;
 }

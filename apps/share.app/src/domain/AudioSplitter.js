@@ -66,6 +66,53 @@ export class AudioSplitter extends ModelAsApp {
 	}
 
 	/**
+	 * Resolves port and extracts audio track from a video file.
+	 * @param {string} inputPath
+	 * @param {string} outputPath
+	 * @param {Object} [options]
+	 * @returns {Promise<string>}
+	 */
+	static async extractAudio(inputPath, outputPath, options = {}) {
+		let port = options.splitter || options._?.splitter
+		if (!port) {
+			const { AudioSplitterPort } = await import('../ports/AudioSplitterPort.js')
+			port = AudioSplitterPort
+		}
+		return port.extractAudio(inputPath, outputPath, options)
+	}
+
+	/**
+	 * Resolves port and probes audio stream metadata.
+	 * @param {string} inputPath
+	 * @param {Object} [options]
+	 * @returns {Promise<{ duration: number|null, codecName: string, bitRate: number, sampleRate: number, channels: number }>}
+	 */
+	static async probeAudioInfo(inputPath, options = {}) {
+		let port = options.splitter || options._?.splitter
+		if (!port) {
+			const { AudioSplitterPort } = await import('../ports/AudioSplitterPort.js')
+			port = AudioSplitterPort
+		}
+		return port.probeAudioInfo(inputPath)
+	}
+
+	/**
+	 * Resolves port and converts audio file to target format with progress callback.
+	 * @param {string} inputPath
+	 * @param {string} outputPath
+	 * @param {Object} [options]
+	 * @returns {Promise<string>}
+	 */
+	static async convertAudio(inputPath, outputPath, options = {}) {
+		let port = options.splitter || options._?.splitter
+		if (!port) {
+			const { AudioSplitterPort } = await import('../ports/AudioSplitterPort.js')
+			port = AudioSplitterPort
+		}
+		return port.convertAudio(inputPath, outputPath, options)
+	}
+
+	/**
 	 * Merge overlapping chunk transcripts with deduplication.
 	 * Pure domain algorithm.
 	 * @param {string[]} transcripts
@@ -79,10 +126,13 @@ export class AudioSplitter extends ModelAsApp {
 
 		if (format === 'json') {
 			let mergedText = ''
+			let detectedLanguage = 'auto'
 			const mergedSegments = []
 
 			for (let i = 0; i < transcripts.length; i++) {
-				const chunkJson = JSON.parse(transcripts[i])
+				const sanitized = String(transcripts[i]).replace(/:\s*(?:NaN|-?Infinity)\b/g, ': null')
+				const chunkJson = JSON.parse(sanitized)
+				if (i === 0 && chunkJson.language) detectedLanguage = chunkJson.language
 				const nominalStart = i * segmentDuration
 				const offset = Math.max(0, nominalStart - (i > 0 ? overlap : 0))
 				const nextNominalStart = nominalStart + segmentDuration
@@ -116,7 +166,7 @@ export class AudioSplitter extends ModelAsApp {
 			return JSON.stringify({
 				text: mergedText.trim(),
 				segments: mergedSegments,
-				language: JSON.parse(transcripts[0]).language || 'auto'
+				language: detectedLanguage
 			}, null, 2)
 		}
 
