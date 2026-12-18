@@ -35,6 +35,108 @@ export class YouTubeDownloaderPort extends YouTubeDownloader {
 	}
 
 	/**
+	 * Detects original video language via yt-dlp metadata.
+	 * @param {string} normalizedUrl
+	 * @param {string[]} cookieArgs
+	 * @param {string[]} impersonateArgs
+	 * @returns {Promise<string | null>}
+	 */
+	static async _detectOriginalLanguage(normalizedUrl, cookieArgs, impersonateArgs) {
+		try {
+			const args = [...impersonateArgs, '--no-warnings', '--print', '%(language)s', ...cookieArgs, normalizedUrl]
+			const { stdout } = await execAsync(`yt-dlp ${args.map((a) => `"${a}"`).join(' ')}`)
+			const lang = String(stdout || '').trim().split('\n')[0]?.trim()
+			if (lang && lang !== 'NA' && lang !== 'None') return lang
+		} catch {
+			// Ignore metadata detection failures
+		}
+		return null
+	}
+
+	/**
+	 * Spawns yt-dlp to download subtitles for a specific language selector.
+	 * @param {string} normalizedUrl
+	 * @param {string} outputDir
+	 * @param {string} prefix
+	 * @param {string} lang
+	 * @param {string[]} cookieArgs
+	 * @param {string[]} impersonateArgs
+	 * @returns {Promise<{ subFile: string | undefined, stderr: string }>}
+	 */
+	static async _runSubtitlesDownload(normalizedUrl, outputDir, prefix, lang, cookieArgs, impersonateArgs) {
+		const outputTemplate = path.join(outputDir, `${prefix}.%(ext)s`)
+		const args = [
+			...impersonateArgs,
+			'--no-warnings',
+			'--skip-download',
+			'--write-subs',
+			'--write-auto-subs',
+			'--sleep-subtitles',
+			'1',
+			'--sub-langs',
+			lang,
+			'--sub-format',
+			'vtt/srt/best',
+			'-o',
+			outputTemplate,
+			...cookieArgs,
+			normalizedUrl,
+		]
+		const { stderr } = await new Promise((resolve) => {
+			let errBuf = ''
+			const proc = spawn('yt-dlp', args, { stdio: ['ignore', 'ignore', 'pipe'] })
+			proc.stderr.on('data', (chunk) => {
+				errBuf += chunk.toString()
+				if (errBuf.length > 2000) errBuf = errBuf.slice(-1000)
+			})
+			proc.on('close', (code) => resolve({ ok: code === 0, stderr: errBuf.trim() }))
+			proc.on('error', (err) => resolve({ ok: false, stderr: err.message }))
+		})
+		const files = fs.readdirSync(outputDir)
+		const subFile = files.find((f) => f.startsWith(`${prefix}.`) && (f.endsWith('.vtt') || f.endsWith('.srt')))
+		return { subFile, stderr }
+	}
+
+	/**
+	 * Downloads available subtitles (VTT/SRT) without downloading media.
+	 * @param {string} url
+	 * @param {string} [outputDir='/tmp']
+	 * @param {object} [options]
+	 * @returns {Promise<{ content: string, format: string, language: string, filePath: string } | null>}
+	 */
+	static async downloadSubtitles(url, outputDir = '/tmp', options = {}) {
+		const normalizedUrl = /^https?:\/\//.test(url) ? url : `https://${url}`
+		const cookieArgs = YouTubeDownloaderPort._getCookiesArgs(options)
+		const impersonateArgs = cookieArgs.length > 0 ? [] : ['--impersonate', 'Chrome-133:Macos-15']
+		const videoId = url.match(/(?:v=|\/|video\/)([\w-]{11,19})/)?.[1] || Date.now().toString(36)
+		const prefix = `sub_${videoId}_${Date.now()}`
+		fs.mkdirSync(outputDir, { recursive: true })
+
+		const requested = options.language && options.language !== 'auto' ? options.language : null
+		let lang = requested || (await YouTubeDownloaderPort._detectOriginalLanguage(normalizedUrl, cookieArgs, impersonateArgs)) || 'uk,en'
+		let { subFile, stderr } = await YouTubeDownloaderPort._runSubtitlesDownload(normalizedUrl, outputDir, prefix, lang, cookieArgs, impersonateArgs)
+
+		if (!subFile && requested) {
+			const origLang = await YouTubeDownloaderPort._detectOriginalLanguage(normalizedUrl, cookieArgs, impersonateArgs)
+			if (origLang && origLang !== requested) {
+				lang = origLang
+				;({ subFile, stderr } = await YouTubeDownloaderPort._runSubtitlesDownload(normalizedUrl, outputDir, prefix, lang, cookieArgs, impersonateArgs))
+			}
+		}
+
+		if (!subFile) {
+			if (stderr) options.onWarning?.(stderr)
+			return null
+		}
+		const filePath = path.join(outputDir, subFile)
+		const content = fs.readFileSync(filePath, 'utf-8')
+		const parts = subFile.split('.')
+		const format = parts.pop() || 'vtt'
+		const detectedLang = parts.length > 1 ? parts.pop() : lang.split(',')[0]
+		return { content, format, language: detectedLang || 'auto', filePath }
+	}
+
+	/**
 	 * Shared yt-dlp runner for audio or video downloads.
 	 * @param {string} url
 	 * @param {string} outputDir
@@ -54,7 +156,8 @@ export class YouTubeDownloaderPort extends YouTubeDownloader {
 		const modeArgs = isVideo
 			? ['--merge-output-format', 'mp4']
 			: ['-x', '--audio-quality', '0']
-		const args = ['--impersonate', 'Chrome-133:Macos-15', '--no-warnings', ...modeArgs, '-o', outputPathTemplate, ...cookieArgs, normalizedUrl]
+		const impersonateArgs = cookieArgs.length > 0 ? [] : ['--impersonate', 'Chrome-133:Macos-15']
+		const args = [...impersonateArgs, '--no-warnings', ...modeArgs, '-o', outputPathTemplate, ...cookieArgs, normalizedUrl]
 		return YouTubeDownloaderPort._spawnDownload(args, outputDir, filePrefix, rawTitle, onProgress)
 	}
 
@@ -65,7 +168,8 @@ export class YouTubeDownloaderPort extends YouTubeDownloader {
 	 */
 	static async _fetchTitle(normalizedUrl, cookieArgs) {
 		try {
-			const argsTitle = ['--impersonate', 'Chrome-133:Macos-15', '--no-warnings', '--get-title', ...cookieArgs, `"${normalizedUrl}"`]
+			const impersonateArgs = cookieArgs.length > 0 ? [] : ['--impersonate', 'Chrome-133:Macos-15']
+			const argsTitle = [...impersonateArgs, '--no-warnings', '--get-title', ...cookieArgs, `"${normalizedUrl}"`]
 			const { stdout } = await execAsync(`yt-dlp ${argsTitle.join(' ')}`)
 			if (stdout && stdout.trim()) return stdout.trim()
 		} catch {
@@ -120,10 +224,13 @@ export class YouTubeDownloaderPort extends YouTubeDownloader {
 	 * @returns {string[]}
 	 */
 	static _getCookiesArgs(options = {}) {
-		const cookies = options.cookies || process.env.COOKIES_FILE || process.env.COOKIES
+		let cookies = options.cookies || process.env.COOKIES_FILE || process.env.COOKIES
 		if (!cookies) return []
+		if (cookies === true || cookies === 'true') {
+			cookies = process.env.COOKIES_FILE || process.env.COOKIES || 'chrome'
+		}
 
-		if (fs.existsSync(cookies)) {
+		if (typeof cookies === 'string' && fs.existsSync(cookies)) {
 			return ['--cookies', path.resolve(cookies)]
 		}
 

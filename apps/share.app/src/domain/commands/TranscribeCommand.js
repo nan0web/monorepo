@@ -1,15 +1,17 @@
 import { ModelAsApp } from '@nan0web/ui-cli'
 import { progress, show, result, log } from '@nan0web/ui'
 import { WhisperTranscriptionService } from '../analysis/WhisperTranscriptionService.js'
+import { ImageOcrService } from '../analysis/ImageOcrService.js'
 import { WhisperModelCatalog } from '../analysis/WhisperModelCatalog.js'
 import { WhisperModelsCommand } from './WhisperModelsCommand.js'
 import { AudioSplitter } from '../AudioSplitter.js'
+import { TransformPipeline } from '../transform/TransformPipeline.js'
 import { blocksToSrt, blocksToVtt } from '../generation/SubtitleChunker.js'
 
 /**
  * @typedef {object} TranscribeCommandOptions
  * @property {string} [input] - Input audio/video file or glob pattern (e.g. "* / * / * /in/*.{mp3|m4a}")
- * @property {string|string[]} [format='text'] - Output format(s): text, json, sbv, srt, vtt
+ * @property {string|string[]} [format='text'] - Output format(s): text, md, json, sbv, srt, vtt
  * @property {string} [language='auto'] - Language code (uk, en, auto)
  * @property {string} [quality='medium'] - Whisper model size (tiny, base, small, medium, large, turbo)
  * @property {boolean} [force=false] - Overwrite existing target derivative files
@@ -42,6 +44,17 @@ export class TranscribeCommand extends ModelAsApp {
 	}
 
 	static MEDIA_EXTENSIONS = ['.mp3', '.m4a', '.wav', '.aac', '.ogg', '.flac', '.mp4', '.mov', '.mkv', '.webm']
+	static IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.heic', '.tiff', '.bmp']
+
+	/**
+	 * Checks whether a file path is a supported image for OCR transcription.
+	 * @param {string} filePath
+	 * @returns {boolean}
+	 */
+	static isImageFile(filePath) {
+		const lower = String(filePath || '').toLowerCase()
+		return TranscribeCommand.IMAGE_EXTENSIONS.some((ext) => lower.endsWith(ext))
+	}
 
 	static input = {
 		type: 'string',
@@ -54,7 +67,7 @@ export class TranscribeCommand extends ModelAsApp {
 		type: 'array',
 		multiselect: true,
 		default: ['text'],
-		help: 'Output formats (text, json, sbv, srt, vtt)',
+		help: 'Output formats (text, md, json, sbv, srt, vtt)',
 	}
 
 	static language = {
@@ -121,6 +134,12 @@ export class TranscribeCommand extends ModelAsApp {
 		help: 'Initial prompt / vocabulary terms (or path to .txt file) for Whisper',
 	}
 
+	static vocab = {
+		type: 'string',
+		required: false,
+		help: 'Alias for --initial-prompt (vocabulary terms or path to .txt file)',
+	}
+
 	static noConditionOnPreviousText = {
 		type: 'boolean',
 		required: false,
@@ -135,6 +154,46 @@ export class TranscribeCommand extends ModelAsApp {
 		default: 300,
 		alias: 'chunk-duration',
 		help: 'Audio chunk duration in seconds (default: 300)',
+	}
+
+	static output = {
+		type: 'string',
+		required: false,
+		help: 'Output file path for the transcript (single file/URL mode)',
+	}
+
+	static cookies = {
+		type: 'string',
+		required: false,
+		help: 'Enable cookies (auto: COOKIES env or chrome) or specify browser/path: chrome, safari, firefox, ./cookies.txt',
+	}
+
+	static provider = {
+		type: 'string',
+		required: false,
+		default: 'mlx',
+		help: 'Transcription provider: mlx|deepgram (default: mlx)',
+	}
+
+	static apiKey = {
+		type: 'string',
+		required: false,
+		alias: 'api-key',
+		help: 'API key for remote provider (or DEEPGRAM_API_KEY env / .env)',
+	}
+
+	static subtitles = {
+		type: 'string',
+		required: false,
+		default: 'auto',
+		help: 'Subtitles mode: auto|skip|only (default: auto)',
+	}
+
+	static diarize = {
+		type: 'boolean',
+		required: false,
+		default: false,
+		help: 'Enable speaker diarization (Deepgram)',
 	}
 
 	/**
@@ -167,15 +226,34 @@ export class TranscribeCommand extends ModelAsApp {
 		this.models
 		/** @type {string} Initial prompt or path to vocabulary file */
 		this.initialPrompt
+		if (data?.vocab && !data?.initialPrompt) this.initialPrompt = data.vocab
 		/** @type {boolean} Disable conditioning on previous text */
 		this.noConditionOnPreviousText
 		/** @type {number} Audio chunk duration in seconds */
 		this.chunkDuration
+		/** @type {string|undefined} Output file path */
+		this.output
+		/** @type {string|boolean|undefined} Cookies browser/path or true */
+		this.cookies
+		/** @type {string} Transcription provider (mlx|deepgram) */
+		this.provider
+		/** @type {string|undefined} API key for remote provider */
+		this.apiKey
+		/** @type {string} Subtitles mode (auto|skip|only) */
+		this.subtitles
+		/** @type {boolean} Enable speaker diarization */
+		this.diarize
 
 		/** @type {typeof WhisperTranscriptionService} Injected Whisper transcription service */
 		this.$whisperService = options?.whisperService || WhisperTranscriptionService
+		/** @type {typeof ImageOcrService} Injected Image OCR service */
+		this.$ocrService = options?.ocrService || ImageOcrService
 		/** @type {Function} Injected metadata embedder */
 		this.$embedder = options?.embedder || TranscribeCommand.embedMetadata
+		/** @type {string[]} Additional positional inputs from unquoted glob expansion */
+		this.$extraInputs = Array.isArray(data?._)
+			? data._.filter(Boolean)
+			: TranscribeCommand.extractPositionalInputs(data?._argv)
 	}
 
 	/**
@@ -244,79 +322,142 @@ export class TranscribeCommand extends ModelAsApp {
 	}
 
 	/**
-	 * Resolves matching document paths from an In-Memory DB using expandBraces and glob matching.
-	 * @param {import('@nan0web/db').DB} db
+	 * Extracts static directory prefix before first wildcard or brace.
 	 * @param {string} pattern
+	 * @returns {string}
+	 */
+	static _resolveBaseDir(pattern) {
+		const clean = String(pattern || '').replace(/^\.\//, '')
+		const wildcardIdx = clean.search(/[*?{]/)
+		const prefix = wildcardIdx === -1 ? clean : clean.slice(0, wildcardIdx)
+		const lastSlash = prefix.lastIndexOf('/')
+		if (lastSlash <= 0) return '.'
+		return prefix.slice(0, lastSlash) || '.'
+	}
+
+	/**
+	 * Collects candidate document paths from db.findStream and in-memory caches.
+	 * @param {import('@nan0web/db').DB} db
+	 * @param {string} baseDir
 	 * @returns {Promise<string[]>}
 	 */
-	static async findMatchingFiles(db, pattern) {
-		if (!db || !pattern) return []
-
-		const patterns = TranscribeCommand.expandBraces(pattern)
-		const matched = new Set()
-
-		// Get list of all known documents from DB in-memory data store
-		const allDocs = []
-		if (db.data && typeof db.data.keys === 'function') {
-			for (const key of db.data.keys()) {
-				allDocs.push(key)
-			}
-		} else if (db.data && typeof db.data.entries === 'function') {
-			for (const [key] of db.data.entries()) {
-				allDocs.push(key)
-			}
-		} else if (db._dirCache) {
-			for (const key of db._dirCache.keys()) {
-				allDocs.push(key)
+	static async _collectDbDocs(db, baseDir) {
+		const docs = new Set()
+		const norm = (p) => String(p || '').replace(/^\.\//, '')
+		if (typeof db.findStream === 'function') {
+			try {
+				for await (const entry of db.findStream(baseDir)) {
+					const file = entry?.file
+					if (file?.path && !file?.stat?.isDirectory) {
+						docs.add(norm(file.path))
+					}
+				}
+			} catch {
+				// Fallback to in-memory stores if directory does not exist in DB
 			}
 		}
+		if (db.data && typeof db.data.keys === 'function') {
+			for (const key of db.data.keys()) docs.add(norm(key))
+		} else if (db.data && typeof db.data.entries === 'function') {
+			for (const [key] of db.data.entries()) docs.add(norm(key))
+		}
+		if (db._dirCache) {
+			for (const key of db._dirCache.keys()) docs.add(norm(key))
+		}
+		return Array.from(docs)
+	}
 
-		// If pattern is a directory path (no wildcards), match all media files inside it
-		if (!pattern.includes('*') && !pattern.includes('{')) {
-			const dirPrefix = pattern.replace(/\/+$/, '')
+	/**
+	 * Extracts positional input arguments from raw CLI argv when data._ is not provided.
+	 * @param {string[]} [argv]
+	 * @returns {string[]}
+	 */
+	static extractPositionalInputs(argv) {
+		if (!Array.isArray(argv) || argv.length === 0) return []
+		const boolFlags = new Set(['force', 'quiet', 'embed', 'offline', 'models', 'no-condition-on-previous-text', 'diarize', 'help', 'h'])
+		const out = []
+		for (let i = 0; i < argv.length; i++) {
+			const arg = String(argv[i] || '')
+			if (i === 0 && arg === TranscribeCommand.alias) continue
+			if (arg.startsWith('--')) {
+				const name = arg.slice(2).split('=')[0]
+				if (!arg.includes('=') && !boolFlags.has(name) && i + 1 < argv.length && !String(argv[i + 1]).startsWith('-')) {
+					i++
+				}
+				continue
+			}
+			if (arg.startsWith('-')) continue
+			out.push(arg)
+		}
+		return out
+	}
+
+	/**
+	 * Resolves matching document paths from DB (findStream or In-Memory) using expandBraces and glob matching.
+	 * @param {import('@nan0web/db').DB} db
+	 * @param {string} pattern
+	 * @param {object} [options={}]
+	 * @param {string} [options.homeDir]
+	 * @returns {Promise<string[]>}
+	 */
+	static async findMatchingFiles(db, pattern, options = {}) {
+		if (!db || !pattern) return []
+
+		let resolvedPattern = pattern
+		if (resolvedPattern === '~' || resolvedPattern.startsWith('~/')) {
+			let home = options.homeDir
+			if (!home) {
+				const { ImageOcrPort } = await import('../../ports/ImageOcrPort.js')
+				home = ImageOcrPort.getHomeDir()
+			}
+			resolvedPattern = resolvedPattern === '~' ? home : `${home}${resolvedPattern.slice(1)}`
+		}
+
+		const patterns = TranscribeCommand.expandBraces(resolvedPattern)
+		const matched = new Set()
+		const baseDir = TranscribeCommand._resolveBaseDir(resolvedPattern)
+		const allDocs = await TranscribeCommand._collectDbDocs(db, baseDir)
+
+		if (!resolvedPattern.includes('*') && !resolvedPattern.includes('{')) {
+			const dirPrefix = resolvedPattern.replace(/^\.\//, '').replace(/\/+$/, '')
 			for (const docPath of allDocs) {
 				if (docPath.startsWith(`${dirPrefix}/`)) {
 					const lower = docPath.toLowerCase()
-					if (TranscribeCommand.MEDIA_EXTENSIONS.some((ext) => lower.endsWith(ext))) {
+					if (
+						TranscribeCommand.MEDIA_EXTENSIONS.some((ext) => lower.endsWith(ext)) ||
+						TranscribeCommand.IMAGE_EXTENSIONS.some((ext) => lower.endsWith(ext))
+					) {
 						matched.add(docPath)
 					}
 				}
 			}
-			if (matched.size > 0) {
-				return Array.from(matched).sort()
-			}
+			if (matched.size > 0) return Array.from(matched).sort()
 		}
 
-		// Helper to test if a document path matches a glob pattern
 		const matchGlob = (filePath, glob) => {
-			// Convert glob to regex: * -> [^/]*, ** -> .*
-			const escaped = glob
+			const cleanGlob = glob.replace(/^\.\//, '')
+			const escaped = cleanGlob
 				.replace(/[.+^${}()|[\]\\]/g, '\\$&')
 				.replace(/\*\*/g, '.*')
 				.replace(/\*/g, '[^/]*')
-			const re = new RegExp(`^${escaped}$`)
-			return re.test(filePath)
+			return new RegExp(`^${escaped}$`).test(filePath)
 		}
 
 		for (const p of patterns) {
-			// If exact file without wildcards exists in DB
-			if (!p.includes('*')) {
-				const stat = await db.statDocument(p).catch(() => null)
-				if (stat?.exists || (db.data && typeof db.data.has === 'function' && db.data.has(p))) {
-					matched.add(p)
+			const cleanP = p.replace(/^\.\//, '')
+			if (!cleanP.includes('*')) {
+				const stat = await db.statDocument(cleanP).catch(() => null)
+				if (stat?.exists || (db.data && typeof db.data.has === 'function' && db.data.has(cleanP))) {
+					matched.add(cleanP)
 				}
 				continue
 			}
-
-			// Wildcard match against all stored doc keys
 			for (const docPath of allDocs) {
-				if (matchGlob(docPath, p)) {
-					matched.add(docPath)
-				}
+				if (matchGlob(docPath, cleanP)) matched.add(docPath)
 			}
 		}
 
-		return Array.from(matched)
+		return Array.from(matched).sort()
 	}
 
 	/**
@@ -349,6 +490,10 @@ export class TranscribeCommand extends ModelAsApp {
 			case 'text':
 			case 'txt':
 				return fullText
+
+			case 'md':
+			case 'markdown':
+				return whisperResult?.markdown || fullText
 
 			case 'json':
 				return typeof whisperResult === 'string'
@@ -527,23 +672,31 @@ export class TranscribeCommand extends ModelAsApp {
 			return result({ status: 'error', reason: 'missing_input' })
 		}
 
-		// Find all matching files via DB in-memory or registered files
-		let files = await TranscribeCommand.findMatchingFiles(db, inputPattern)
-		if (files.length === 0) {
-			// If not a pattern but a direct file name
-			if (!inputPattern.includes('*') && !inputPattern.includes('{')) {
-				files = [inputPattern]
-			} else {
-				yield show(this.t(TranscribeCommand.UI.noFilesFound, { pattern: inputPattern }), 'warn')
-				return result({ status: 'ok', processed: 0, skipped: 0, total: 0 })
+		// Find all matching files via DB in-memory or registered files (supports multi-arg shell glob expansion)
+		const rawInputs = this.$extraInputs.length > 0
+			? [inputPattern, ...this.$extraInputs].filter(Boolean)
+			: [inputPattern]
+		const uniqueInputs = Array.from(new Set(rawInputs))
+		const fileSet = new Set()
+		for (const pattern of uniqueInputs) {
+			const matched = await TranscribeCommand.findMatchingFiles(db, pattern)
+			if (matched.length > 0) {
+				for (const m of matched) fileSet.add(m)
+			} else if (!pattern.includes('*') && !pattern.includes('{')) {
+				fileSet.add(pattern)
 			}
+		}
+		const files = Array.from(fileSet)
+		if (files.length === 0) {
+			yield show(this.t(TranscribeCommand.UI.noFilesFound, { pattern: inputPattern }), 'warn')
+			return result({ status: 'ok', processed: 0, skipped: 0, total: 0 })
 		}
 
 		let processed = 0
 		let skipped = 0
 
 		const fileDurations = await Promise.all(
-			files.map((f) => AudioSplitter.probeDuration(f).catch(() => 0).then((d) => d || 0))
+			files.map((f) => (/^https?:\/\//.test(f) || TranscribeCommand.isImageFile(f) ? 0 : AudioSplitter.probeDuration(f).catch(() => 0).then((d) => d || 0)))
 		)
 		const totalDurationSec = fileDurations.reduce((acc, d) => acc + d, 0)
 		let processedDurationSec = 0
@@ -572,7 +725,7 @@ export class TranscribeCommand extends ModelAsApp {
 
 			if (!this.embed) {
 				for (const fmt of formats) {
-					const derivPath = this.getDerivativePath(file, fmt)
+					const derivPath = this.output && files.length === 1 && formats.length === 1 ? this.output : this.getDerivativePath(file, fmt)
 					derivativeMap.set(fmt, derivPath)
 
 					if (!force) {
@@ -603,10 +756,21 @@ export class TranscribeCommand extends ModelAsApp {
 				continue
 			}
 
-			// Transcribe using Whisper service
+			// Transcribe using Whisper, Deepgram, or Image OCR service
+			const isImage = TranscribeCommand.isImageFile(file)
 			const quality = this.quality || 'medium'
-			const sizeLabel = WhisperModelCatalog.getModelSizeLabel(quality)
-			const modelInfo = sizeLabel ? `model: ${quality} · ${sizeLabel}` : `model: ${quality}`
+			const rawProvider = String(this.provider || '').toLowerCase()
+			const isDeepgram = rawProvider === 'deepgram'
+			const ocrProvider = rawProvider && rawProvider !== 'mlx' && rawProvider !== 'auto' ? rawProvider : undefined
+			const sizeLabel = isImage || isDeepgram ? null : WhisperModelCatalog.getModelSizeLabel(quality)
+			const dgModel = quality === 'tiny' ? 'base' : quality === 'fast' ? 'nova-2' : 'nova-3'
+			const modelInfo = isImage
+				? `provider: ${ocrProvider || 'auto'} · ocr`
+				: isDeepgram
+					? `provider: deepgram · model: ${dgModel}`
+					: sizeLabel
+						? `model: ${quality} · ${sizeLabel}`
+						: `model: ${quality}`
 			if (!quiet) {
 				yield show(
 					this.t(TranscribeCommand.UI.processingFile, {
@@ -620,7 +784,7 @@ export class TranscribeCommand extends ModelAsApp {
 			}
 
 			// Probe audio/video duration in seconds for accurate progress bar
-			const fileDurationSec = (await AudioSplitter.probeDuration(file).catch(() => 0)) || 0
+			const fileDurationSec = isImage ? 0 : (await AudioSplitter.probeDuration(file).catch(() => 0)) || 0
 			const fileStartTime = Date.now()
 
 			// Run transcription
@@ -633,8 +797,21 @@ export class TranscribeCommand extends ModelAsApp {
 					if (typeof content === 'string' && content.trim()) resolvedPrompt = content.trim()
 				}
 			}
-			const outputDir = db.dirname ? db.dirname(file) : file.split('/').slice(0, -1).join('/')
-			const transcribeGen = this.$whisperService.transcribe({
+			const isRemote = TransformPipeline.detectArtifactKind(file) === 'url'
+			const rawOutDir = isRemote
+				? (this.output ? (db.dirname ? db.dirname(this.output) : this.output.split('/').slice(0, -1).join('/')) : '.')
+				: (db.dirname ? db.dirname(file) : file.split('/').slice(0, -1).join('/'))
+			const outputDir = rawOutDir || '.'
+			const transcribeGen = isImage
+				? this.$ocrService.transcribe({
+						url: file,
+						language: this.language || 'auto',
+						quality: this.quality,
+						provider: ocrProvider,
+						apiKey: this.apiKey,
+						db,
+					})
+				: this.$whisperService.transcribe({
 				url: file,
 				outputDir,
 				language: this.language || 'auto',
@@ -645,6 +822,12 @@ export class TranscribeCommand extends ModelAsApp {
 				silentHeader: true,
 				saveCache: formats.includes('json'),
 				offline: Boolean(this.offline),
+				cookies: this.cookies,
+				provider: this.provider || 'mlx',
+				apiKey: this.apiKey,
+				subtitles: this.subtitles || 'auto',
+				diarize: Boolean(this.diarize),
+				durationSec: fileDurationSec,
 				db,
 				t: (k, params) => this.t(k, params),
 				context: this.context,
@@ -653,6 +836,7 @@ export class TranscribeCommand extends ModelAsApp {
 			let whisperResult = null
 			let maxProgress = 0
 			let inTranscribePhase = false
+			let completedProgressEmitted = false
 			let lastLanguage = null
 			const tailLimit = Number.isFinite(Number(this.tail)) ? Math.max(0, Number(this.tail)) : 1
 			const tailLines = []
@@ -660,7 +844,7 @@ export class TranscribeCommand extends ModelAsApp {
 			while (true) {
 				const { value: event, done } = await transcribeGen.next()
 				if (done) {
-					whisperResult = event?.whisperJson || event
+					whisperResult = event?.data || event?.whisperJson || event
 					break
 				}
 				if (event && event.language && event.language !== lastLanguage) {
@@ -674,7 +858,7 @@ export class TranscribeCommand extends ModelAsApp {
 				}
 				if (event && event.type === 'progress') {
 					const msg = event.message || ''
-					const isTranscribeMsg = msg.includes('Whisper') || msg.includes('Chunk')
+					const isTranscribeMsg = msg.includes('Whisper') || msg.includes('Chunk') || msg.includes('Deepgram')
 					if (!inTranscribePhase && isTranscribeMsg) {
 						inTranscribePhase = true
 						maxProgress = 0
@@ -686,6 +870,10 @@ export class TranscribeCommand extends ModelAsApp {
 					const pTotal = fileDurationSec > 0 ? Math.round(fileDurationSec) : 100
 					const pCurrent = Math.max(maxProgress, Math.round(ratio * pTotal))
 					maxProgress = pCurrent
+					if (isTranscribeMsg && pCurrent >= pTotal) {
+						if (completedProgressEmitted) continue
+						completedProgressEmitted = true
+					}
 					if (isTranscribeMsg || throttler.shouldEmit({ percent: pct, time: Date.now() })) {
 						throttler.markEmitted({ percent: pct, time: Date.now() })
 						if (!quiet) {

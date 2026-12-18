@@ -16,9 +16,14 @@ import { progress, show, result, log } from '@nan0web/ui'
 export class DownloadWhisperCommand extends ModelAsApp {
 	static alias = 'download:whisper'
 
+	static UI = {
+		usage: 'Usage: visnyk download:whisper [--url] <YouTube URL or local file path> [--output <path>]',
+	}
+
 	static url = {
 		type: 'string',
 		required: true,
+		positional: true,
 		help: 'YouTube URL or local file path to process',
 	}
 
@@ -130,8 +135,9 @@ export class DownloadWhisperCommand extends ModelAsApp {
 		}
 
 		// Check if URL is provided
+		const t = this._?.t || ((k) => k)
 		if (!this.url) {
-			yield show('Usage: nan0ai download:whisper --url <YouTube URL or local file path> [--output <path>]', 'error')
+			yield show(t(DownloadWhisperCommand.UI.usage), 'error')
 			return result({ success: false, message: 'URL is required' })
 		}
 

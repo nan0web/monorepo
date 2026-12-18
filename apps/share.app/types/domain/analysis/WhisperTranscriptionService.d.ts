@@ -34,5 +34,26 @@ export class WhisperTranscriptionService {
         whisperJson: object | null;
         transcriptPath: string;
     }, any>;
+    /**
+     * Executes transcription through the polymorphic TransformPipeline.
+     * @param {object} options
+     * @param {string} transcriptPath
+     * @param {Function} sttRunFn
+     * @returns {AsyncGenerator<any, { whisperJson: object|null, transcriptPath: string }, any>}
+     */
+    static _transcribeViaPipeline(options: object, transcriptPath: string, sttRunFn: Function): AsyncGenerator<any, {
+        whisperJson: object | null;
+        transcriptPath: string;
+    }, any>;
+    /**
+     * Runs local MLX Whisper transcription via MediaDownloadModel.
+     * @param {object} options
+     * @param {string} transcriptPath
+     * @returns {AsyncGenerator<any, { whisperJson: object|null, transcriptPath: string }, any>}
+     */
+    static _runMlxModel(options: object, transcriptPath: string): AsyncGenerator<any, {
+        whisperJson: object | null;
+        transcriptPath: string;
+    }, any>;
 }
 import { MediaDownloadModel } from '../MediaDownloadModel.js';

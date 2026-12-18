@@ -94,4 +94,46 @@ describe('MediaDownloadModel', () => {
 		assert.ok(fieldNames.includes('language'))
 		assert.ok(fieldNames.includes('transcript'))
 	})
+
+	it('VideoToAudioTransformer sanitizes dots in temporary audio filename', async () => {
+		const { VideoToAudioTransformer } = await import('../domain/transform/MediaTransformers.js')
+		let capturedOutPath = ''
+		const transformer = new VideoToAudioTransformer({
+			tempDir: './tmp',
+			splitter: {
+				extractAudio: async (_in, out) => {
+					capturedOutPath = out
+					return out
+				},
+			},
+		})
+		const gen = transformer.run({ kind: 'video', value: '/dir/2026-12-10 10.27.06.mp4' })
+		let step = await gen.next()
+		while (!step.done) step = await gen.next()
+
+		const fileName = path.basename(capturedOutPath, path.extname(capturedOutPath))
+		assert.ok(!fileName.includes('.'), `temp audio base name must not contain dots, got: ${fileName}`)
+	})
+
+	it('MediaDownloadModel.run does not leave ./tmp directory in CWD on error', async () => {
+		const { MediaDownloadModel } = await import('../domain/MediaDownloadModel.js')
+		const cwdTmp = path.resolve('./tmp')
+		const existedBefore = fs.existsSync(cwdTmp)
+
+		const m = new MediaDownloadModel({
+			url: path.join(TMP, 'non_existent_audio_file_12345.mp3'),
+			quality: 'medium',
+			format: 'txt',
+		})
+
+		try {
+			for await (const _ of m.run()) {}
+		} catch {
+			// Expected error for missing file
+		}
+
+		if (!existedBefore) {
+			assert.equal(fs.existsSync(cwdTmp), false, './tmp must not be created in CWD')
+		}
+	})
 })

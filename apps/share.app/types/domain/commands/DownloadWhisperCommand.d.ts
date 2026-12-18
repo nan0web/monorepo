@@ -7,9 +7,13 @@
  */
 export class DownloadWhisperCommand extends ModelAsApp {
     static alias: string;
+    static UI: {
+        usage: string;
+    };
     static url: {
         type: string;
         required: boolean;
+        positional: boolean;
         help: string;
     };
     static output: {
@@ -85,7 +89,7 @@ export class DownloadWhisperCommand extends ModelAsApp {
     /** @type {typeof ToolCheckerPort} Port to check availability of external CLI tools */
     toolChecker: typeof ToolCheckerPort;
     saveVideo: boolean;
-    run(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent | import("@nan0web/ui/src/core/Intent.js").ProgressIntent, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
+    run(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ProgressIntent | import("@nan0web/ui/src/core/Intent.js").ShowIntent, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
 }
 export type DownloadWhisperCommandOptions = {
     /**

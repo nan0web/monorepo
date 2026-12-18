@@ -3,6 +3,7 @@ import { YouTubeDownloader } from './YouTubeDownloader.js'
 import { AudioSplitter } from './AudioSplitter.js'
 import { AI } from '@nan0web/ai'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 
 /**
@@ -96,7 +97,7 @@ export class MediaDownloadModel extends Model {
 			this.url.includes('youtube.com') || 
 			this.url.includes('youtu.be') ||
 			this.url.includes('tiktok.com')
-		const workDir = './tmp'
+		const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nan0web-media-'))
 
 		if (isRemote) {
 			this.status = 'downloading'
@@ -231,7 +232,7 @@ export class MediaDownloadModel extends Model {
 
 				const outputPath = result.filePaths.find(f => fs.existsSync(f))
 				if (!outputPath) {
-					throw new Error(`Expected transcription output not found for chunk ${i + 1}`)
+					throw new Error(`Expected transcription output not found for chunk ${i + 1}: ${result.filePaths.join(', ')}`)
 				}
 				const text = fs.readFileSync(outputPath, 'utf-8').trim()
 				fs.unlinkSync(outputPath)
@@ -378,6 +379,10 @@ ${formattedInput}`
 			this.status = 'error'
 			yield { status: this.status, error: err.message }
 			throw err
+		} finally {
+			if (fs.existsSync(workDir)) {
+				fs.rmSync(workDir, { recursive: true, force: true })
+			}
 		}
 	}
 }
