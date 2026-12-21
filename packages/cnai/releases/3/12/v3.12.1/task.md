@@ -1,6 +1,6 @@
 ---
 title: "Release v3.12.1: ModelProvider Home Cache & ModelsModel Table/Verbose"
-status: ready
+status: published
 locale: uk
 priority: high
 ---

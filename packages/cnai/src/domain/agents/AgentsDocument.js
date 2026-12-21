@@ -16,6 +16,33 @@ function formatTemplate(template, params = {}) {
 }
 
 /**
+ * Checks whether resolving a relative parent path escapes above the VFS root.
+ * @param {string} baseDir Base directory path (e.g. '' or 'src/sub')
+ * @param {string} parentRef Relative parent path (e.g. '../AGENTS.md')
+ * @returns {boolean} True if parent traversal climbs above VFS root
+ */
+function escapesRoot(baseDir, parentRef) {
+	const dir = baseDir === '.' ? '' : String(baseDir || '')
+	let depth = dir
+		.replace(/^\/+/, '')
+		.split('/')
+		.filter((s) => s && s !== '.').length
+	const parentParts = String(parentRef || '')
+		.replace(/^\/+/, '')
+		.split('/')
+		.filter((s) => s && s !== '.')
+	for (const part of parentParts) {
+		if (part === '..') {
+			depth -= 1
+			if (depth < 0) return true
+		} else {
+			depth += 1
+		}
+	}
+	return false
+}
+
+/**
  * Parses heading text into clean title, normalized tags, key, role, and mode.
  * @param {string} rawHeading Raw H2 heading text
  * @returns {{ title: string, tags: string[], key: string, role: 'system' | 'user', mode: 'replace' | 'append' }} Parsed heading metadata
@@ -113,6 +140,13 @@ function recordDuplicate(duplicates, key, source) {
 }
 
 /**
+ * @typedef {Object} AgentsWarning
+ * @property {string} path Document path containing the unresolved parent reference
+ * @property {string} parent Relative parent path blocked by the VFS root boundary
+ * @property {string} message Formatted warning message
+ */
+
+/**
  * @typedef {Object} AgentsTrace
  * @property {Array<{ path: string, layer: string, rulesCount: number }>} loaded Loaded layers
  * @property {string[]} added Added rule keys
@@ -120,6 +154,8 @@ function recordDuplicate(duplicates, key, source) {
  * @property {Array<{ key: string, from: string, to: string }>} overridden Overridden rule keys
  * @property {Array<{ key: string, from: string, to: string }>} appended Appended rule keys
  * @property {Array<{ title: string, source: string }>} unknown Headings without tags
+ * @property {string | null} unresolvedParent Parent path blocked by VFS root boundary
+ * @property {AgentsWarning[]} warnings Boundary warnings collected during cascade
  */
 
 /**
@@ -170,7 +206,18 @@ export class AgentsDocument extends ModelAsApp {
 		icon: '📜',
 		errorNoDb: 'Database ($db) is required for AgentsDocument',
 		loadedLayer: 'Loaded {layer}: {path}',
+		shortLayer: '{path} — {intent}',
 		defaultLayer: 'layer',
+		parentAboveRoot:
+			'Parent AGENTS.md ({parent}) is above the current working root. Move up to apply the full cascade.',
+		usageExamples: [
+			'{cmd}                              — Compose AGENTS.md cascade from current directory',
+			'{cmd} packages/cnai/AGENTS.md      — Compose cascade for a specific file',
+			'{cmd} --short                      — Show only path and intent for each layer',
+			'{cmd} --json                       — Output clean JSON without text or warnings in stdout',
+			'{cmd} --short --json               — Output { layers, warnings } as clean JSON',
+			'{cmd} --no-cascade                 — Parse only the target file without parent layers',
+		],
 	}
 
 	static path = {
@@ -180,6 +227,17 @@ export class AgentsDocument extends ModelAsApp {
 		positional: true,
 	}
 	static cascade = { help: 'Load parent AGENTS.md cascade', type: 'boolean', default: true }
+	static short = {
+		alias: 's',
+		help: 'Show only path and intent for each layer',
+		type: 'boolean',
+		default: false,
+	}
+	static json = {
+		help: 'Output results in JSON format without text noise',
+		type: 'boolean',
+		default: false,
+	}
 	static $schema = { help: 'Schema URI', type: 'string', default: '' }
 	static fractal = { help: 'Fractal domain name', type: 'string', default: '' }
 	static layer = {
@@ -203,6 +261,8 @@ export class AgentsDocument extends ModelAsApp {
 		super(data, options)
 		/** @type {string} Path to AGENTS.md file */ this.path
 		/** @type {boolean} Whether to follow parent cascade */ this.cascade
+		/** @type {boolean} Show only path and intent for each layer */ this.short
+		/** @type {boolean} Output results in JSON format without text noise */ this.json
 		/** @type {string} Schema URI */ this.$schema
 		/** @type {string} Fractal domain name */ this.fractal
 		/** @type {string} Hierarchy layer identifier (L0..L4) */ this.layer
@@ -233,9 +293,10 @@ export class AgentsDocument extends ModelAsApp {
 	/**
 	 * Composes ordered layers (L0 -> leaf), splitting system/user prompts and building trace.
 	 * @param {AgentsDocument[]} layers Ordered layer documents
+	 * @param {{ unresolvedParent?: string | null, warnings?: AgentsWarning[] }} [meta] Optional cascade metadata
 	 * @returns {{ system: string, user: string, rules: AgentsRule[], trace: AgentsTrace }} Composed output
 	 */
-	static compose(layers) {
+	static compose(layers, meta = {}) {
 		/** @type {AgentsTrace} */
 		const trace = {
 			loaded: [],
@@ -244,6 +305,8 @@ export class AgentsDocument extends ModelAsApp {
 			overridden: [],
 			appended: [],
 			unknown: [],
+			unresolvedParent: meta.unresolvedParent || null,
+			warnings: Array.isArray(meta.warnings) ? meta.warnings : [],
 		}
 		/** @type {AgentsRule[]} */
 		let merged = []
@@ -277,6 +340,10 @@ export class AgentsDocument extends ModelAsApp {
 		}
 		/** @type {AgentsDocument[]} */
 		const chain = []
+		/** @type {AgentsWarning[]} */
+		const warnings = []
+		/** @type {string | null} */
+		let unresolvedParent = null
 		let currentPath = this.path || 'AGENTS.md'
 		const visited = new Set()
 
@@ -288,7 +355,39 @@ export class AgentsDocument extends ModelAsApp {
 			chain.unshift(parsed)
 			if (!this.cascade || !parsed.parent) break
 			const dir = this.$db.dirname(currentPath)
+			if (escapesRoot(dir, parsed.parent)) {
+				unresolvedParent = parsed.parent
+				const message = formatTemplate(AgentsDocument.UI.parentAboveRoot, {
+					parent: parsed.parent,
+				})
+				warnings.push({ path: currentPath, parent: parsed.parent, message })
+				if (!this.json) {
+					yield show(message, 'warn')
+				}
+				break
+			}
 			currentPath = this.$db.normalize(dir === '.' ? '' : dir, parsed.parent)
+		}
+
+		if (this.json) {
+			if (this.short) {
+				const layers = chain.map((doc) => ({ path: doc.path, intent: doc.intent }))
+				yield result({ layers, warnings }, true)
+				return
+			}
+			yield result(AgentsDocument.compose(chain, { unresolvedParent, warnings }), true)
+			return
+		}
+
+		if (this.short) {
+			for (const doc of chain) {
+				const msg = formatTemplate(AgentsDocument.UI.shortLayer, {
+					path: doc.path,
+					intent: doc.intent,
+				})
+				yield show(msg, 'info')
+			}
+			return
 		}
 
 		for (const doc of chain) {
@@ -298,6 +397,15 @@ export class AgentsDocument extends ModelAsApp {
 			})
 			yield show(msg, 'info')
 		}
-		yield result(AgentsDocument.compose(chain), true)
+
+		const composed = AgentsDocument.compose(chain, { unresolvedParent, warnings })
+		if (this._?.adapter?.constructor?.name === 'CLiInputAdapter') {
+			const body = [composed.system, composed.user].filter(Boolean).join('\n\n')
+			if (body) {
+				yield show(body, 'info', /** @type {any} */ ({ format: 'markdown', raw: true }))
+			}
+			return
+		}
+		yield result(composed, true)
 	}
 }

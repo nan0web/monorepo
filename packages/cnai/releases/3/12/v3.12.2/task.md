@@ -1,6 +1,6 @@
 ---
 title: "Release v3.12.2: AgentsDocument Explicit Parent Boundary Warning"
-status: ready
+status: done
 locale: uk
 priority: medium
 ---
@@ -29,7 +29,7 @@ priority: medium
 ---
 
 ## Definition of Done
-- [ ] При наявності `parent: ../AGENTS.md` за межами поточного `cwd` маунту `AgentsDocument` видає чітке `warn`-повідомлення з підказкою перейти на рівень вище.
-- [ ] У `--raw` JSON-результаті (`trace`) зафіксовано інформацію про пропущений батьківський документ.
-- [ ] Повідомлення винесене в `AgentsDocument.UI` без хардкоду.
-- [ ] Контрактні тести `task.spec.js` і `pnpm --filter @nan0web/cnai run test:all` зелені.
+- [x] При наявності `parent: ../AGENTS.md` за межами поточного `cwd` маунту `AgentsDocument` видає чітке `warn`-повідомлення з підказкою перейти на рівень вище.
+- [x] У `--raw` JSON-результаті (`trace`) зафіксовано інформацію про пропущений батьківський документ.
+- [x] Повідомлення винесене в `AgentsDocument.UI` без хардкоду.
+- [x] Контрактні тести `task.spec.js` і `pnpm --filter @nan0web/cnai run test:all` зелені.
