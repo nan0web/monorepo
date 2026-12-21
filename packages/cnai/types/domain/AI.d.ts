@@ -13,6 +13,13 @@ export class AI {
         errorDbMissing: string;
     };
     /**
+     * Normalizes AI SDK and provider-specific cache token metrics into Usage.
+     * @param {Record<string, any>} [usage={}]
+     * @param {Record<string, any>} [providerMetadata={}]
+     * @returns {Usage}
+     */
+    static normalizeUsage(usage?: Record<string, any>, providerMetadata?: Record<string, any>): Usage;
+    /**
      * @param {Object} [input={}]
      * @param {readonly[string, ModelInfo] | Map<string, ModelInfo>} [input.models=[]]
      * @param {ModelInfo | null} [input.selectedModel=null]

@@ -30,6 +30,27 @@ export class AI {
 		errorDbMissing: 'Database instance (db) is missing in AI context.',
 	}
 
+	/**
+	 * Normalizes AI SDK and provider-specific cache token metrics into Usage.
+	 * @param {Record<string, any>} [usage={}]
+	 * @param {Record<string, any>} [providerMetadata={}]
+	 * @returns {Usage}
+	 */
+	static normalizeUsage(usage = {}, providerMetadata = {}) {
+		const cached =
+			usage?.cachedInputTokens ??
+			usage?.promptTokensDetails?.cachedTokens ??
+			providerMetadata?.anthropic?.cacheReadInputTokens ??
+			providerMetadata?.openai?.cachedPromptTokens ??
+			providerMetadata?.google?.cachedContentTokenCount ??
+			providerMetadata?.openrouter?.cachedTokens ??
+			0
+		return new Usage({
+			...usage,
+			cachedInputTokens: Number(cached) || 0,
+		})
+	}
+
 	/** @type {Map<string, ModelInfo>} */
 	#models = new Map()
 	/** @type {ModelProvider} */
@@ -222,9 +243,10 @@ export class AI {
 			yield textDelta
 		}
 		const usage = await streamResult.usage
+		const providerMetadata = await Promise.resolve(streamResult.providerMetadata).catch(() => ({}))
 		return {
 			text: fullText,
-			usage: new Usage(usage),
+			usage: AI.normalizeUsage(usage, providerMetadata),
 			usedModel: model?.id,
 			usedProvider: model?.provider,
 		}
@@ -244,12 +266,12 @@ export class AI {
 			messages,
 			async (provider, currentModel) => {
 				// @ts-ignore
-				const { text, usage } = await generateText(
+				const { text, usage, providerMetadata } = await generateText(
 					buildSdkParams(provider, currentModel, messages, options)
 				)
 				return {
 					text,
-					usage: new Usage(usage),
+					usage: AI.normalizeUsage(usage, providerMetadata),
 					usedModel: currentModel.id,
 					usedProvider: currentModel.provider,
 				}

@@ -1,27 +1,4 @@
 /**
- * @typedef {Object} RetryEvent
- * @property {ModelInfo} model
- * @property {number} attempt
- * @property {string} reason
- */
-/**
- * @typedef {Object} FallbackEvent
- * @property {ModelInfo} from
- * @property {ModelInfo} to
- * @property {string} reason
- */
-/**
- * @typedef {Object} StreamOptions
- * @property {AbortSignal} [abortSignal]
- * @property {import('ai').StreamTextOnChunkCallback<import('ai').ToolSet>} [onChunk]
- * @property {import('ai').StreamTextOnStepFinishCallback<import('ai').ToolSet>} [onStepFinish]
- * @property {import('ai').StreamTextOnErrorCallback} [onError]
- * @property {(event: RetryEvent) => void} [onRetry]
- * @property {(event: FallbackEvent) => void} [onFallback]
- * @property {()=>void} [onFinish]
- * @property {()=>void} [onAbort]
- */
-/**
  * Builds common AI SDK call parameters for streamText and generateText.
  * @param {any} provider
  * @param {ModelInfo} model

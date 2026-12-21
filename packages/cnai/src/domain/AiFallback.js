@@ -29,6 +29,53 @@ const RATE_LIMIT_PATTERNS = ['429', 'too many', 'traffic', 'limit exceeded', 'ra
  */
 
 /**
+ * Builds provider-specific prompt caching options and tagged messages.
+ * @param {ModelInfo} model
+ * @param {string | undefined} system
+ * @param {import('ai').ModelMessage[]} messages
+ * @param {Record<string, any>} options
+ * @returns {{ messages: import('ai').ModelMessage[], providerOptions?: Record<string, any> }}
+ */
+function buildCacheOptions(model, system, messages, options) {
+	const existing = options.providerOptions ? { ...options.providerOptions } : {}
+	if (!options.cacheControl) {
+		return Object.keys(existing).length ? { messages, providerOptions: existing } : { messages }
+	}
+	const provider = String(model?.provider || '').toLowerCase()
+	const ephemeral = { type: 'ephemeral' }
+	let nextMessages = messages
+
+	if (provider === 'anthropic') {
+		existing.anthropic = { ...existing.anthropic, cacheControl: ephemeral }
+	} else if (provider === 'openai') {
+		existing.openai = {
+			...existing.openai,
+			...(options.cacheKey ? { promptCacheKey: options.cacheKey } : {}),
+			cacheControl: ephemeral,
+		}
+	} else if (provider === 'google') {
+		existing.google = {
+			...existing.google,
+			...(options.cachedContent ? { cachedContent: options.cachedContent } : {}),
+			cacheControl: ephemeral,
+		}
+	} else if (provider === 'openrouter') {
+		existing.openrouter = { ...existing.openrouter, cacheControl: ephemeral }
+		if (system) {
+			nextMessages = [
+				{
+					role: 'system',
+					content: system,
+					providerOptions: { openrouter: { cacheControl: ephemeral } },
+				},
+				...messages,
+			]
+		}
+	}
+	return { messages: nextMessages, providerOptions: existing }
+}
+
+/**
  * Builds common AI SDK call parameters for streamText and generateText.
  * @param {any} provider
  * @param {ModelInfo} model
@@ -38,14 +85,16 @@ const RATE_LIMIT_PATTERNS = ['429', 'too many', 'traffic', 'limit exceeded', 'ra
  */
 export function buildSdkParams(provider, model, messages, options = {}) {
 	const { tools, maxSteps, system, allowSystemInMessages = true } = options
+	const cached = buildCacheOptions(model, system, messages, options)
 	return {
 		model: provider(model.id),
-		messages,
+		messages: cached.messages,
 		system,
 		allowSystemInMessages,
 		tools,
 		maxRetries: 0,
 		maxSteps: tools && Object.keys(tools).length > 0 ? maxSteps || 5 : undefined,
+		...(cached.providerOptions ? { providerOptions: cached.providerOptions } : {}),
 	}
 }
 

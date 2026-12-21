@@ -12,6 +12,7 @@ export * from "./domain/VectorDB.js";
 export * from "./domain/MarkdownIndexer.js";
 export * from "./domain/VaultContext.js";
 export * from "./domain/FractalIndexer.js";
+export * from "./domain/Projection.js";
 export * from "./domain/AgentOrchestrator.js";
 export * from "./domain/SysBuildAgent.js";
 export * from "./domain/CnaiRefactorAgent.js";
