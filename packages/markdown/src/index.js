@@ -22,6 +22,7 @@ import MDTableCell from './MDTableCell.js'
 import MDTaskList from './MDTaskList.js'
 import MDSpace from './MDSpace.js'
 import InterceptorInput from './InterceptorInput.js'
+import MDSelector from './MDSelector.js'
 
 export {
 	Markdown,
@@ -48,6 +49,7 @@ export {
 	MDTaskList,
 	MDSpace,
 	InterceptorInput,
+	MDSelector,
 }
 
 export default Markdown

@@ -198,4 +198,25 @@ describe('Markdown', () => {
 			new MDParagraph({ content: input[6] }),
 		])
 	})
+
+	it('should serialize nested objects in nan0 frontmatter without [object Object]', () => {
+		const raw = [
+			'---',
+			'title: Vacancy',
+			'scores:',
+			'  R: 95',
+			'  A: 90',
+			'meta:',
+			'  nested:',
+			'    ok: true',
+			'---',
+			'',
+			'# Heading',
+		].join('\n')
+		const md = new Markdown(raw)
+		const output = md.toString()
+		assert.ok(!output.includes('[object Object]'), `Unexpected [object Object] in:\n${output}`)
+		assert.ok(output.includes('scores:\n  R: 95\n  A: 90'), `Expected indented scores in:\n${output}`)
+		assert.ok(output.includes('meta:\n  nested:\n    ok: true'), `Expected indented nested object in:\n${output}`)
+	})
 })

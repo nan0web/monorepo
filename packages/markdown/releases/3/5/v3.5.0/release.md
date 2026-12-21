@@ -2,7 +2,7 @@
 name: markdown
 version: 3.5.0
 type: minor
-status: active
+status: done
 locale: uk
 models:
   - MDTaskList

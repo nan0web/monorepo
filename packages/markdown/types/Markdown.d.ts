@@ -58,6 +58,13 @@ export default class Markdown {
      */
     toString(): string;
     /**
+     * Select frontmatter fields or AST elements using MDSelector DSL.
+     * @param {string} [selector=''] - Selector expression.
+     * @param {import('./MDSelector.js').MDSelectorOptions} [options={}] - Optional resolver configuration.
+     * @returns {Array<any>} Matched values or `MDElement` instances.
+     */
+    select(selector?: string, options?: import("./MDSelector.js").MDSelectorOptions): Array<any>;
+    /**
      * Parse markdown text into elements.
      * @param {string} text
      * @returns {MDElement[]} - Root element children
@@ -76,9 +83,9 @@ export default class Markdown {
      */
     asyncStringify(interceptor?: (element: InterceptorInput) => Promise<string | null>): Promise<string>;
     /**
-     * Convert element to HTML string.
-     * @param {MDElement} el
-     * @returns {string}
+     * Convert element to HTML string using its own `toHTML()` implementation.
+     * @param {MDElement} el - Markdown AST element.
+     * @returns {string} Rendered HTML string.
      */
     elementToHTML(el: MDElement): string;
 }

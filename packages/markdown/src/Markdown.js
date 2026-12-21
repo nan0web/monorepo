@@ -22,6 +22,7 @@ import MDTableCell from './MDTableCell.js'
 import MDTaskList from './MDTaskList.js'
 import ParseContext from './Parse/Context.js'
 import InterceptorInput from './InterceptorInput.js'
+import MDSelector from './MDSelector.js'
 import YAML from 'yaml'
 import { NaN0 } from '@nan0web/types'
 
@@ -257,28 +258,21 @@ export default class Markdown {
 			if (this.frontmatterFormat === 'yaml') {
 				block = YAML.stringify(metadata).trimEnd()
 			} else {
-				const lines = []
-				for (const [key, value] of Object.entries(metadata)) {
-					if (typeof value === 'string') {
-						lines.push(`${key}: "${value.replace(/"/g, '\\"')}"`)
-					} else if (Array.isArray(value)) {
-						lines.push(`${key}:`)
-						value.forEach(item => {
-							if (typeof item === 'string') {
-								lines.push(`  - "${item.replace(/"/g, '\\"')}"`)
-							} else {
-								lines.push(`  - ${item}`)
-							}
-						})
-					} else {
-						lines.push(`${key}: ${value}`)
-					}
-				}
-				block = lines.join('\n')
+				block = NaN0.stringify(metadata).trimEnd()
 			}
 			return ['---', block, '---', '', this.document.toString()].join('\n')
 		}
 		return this.document.toString()
+	}
+
+	/**
+	 * Select frontmatter fields or AST elements using MDSelector DSL.
+	 * @param {string} [selector=''] - Selector expression.
+	 * @param {import('./MDSelector.js').MDSelectorOptions} [options={}] - Optional resolver configuration.
+	 * @returns {Array<any>} Matched values or `MDElement` instances.
+	 */
+	select(selector = '', options = {}) {
+		return MDSelector.select(this, selector, options)
 	}
 
 	/**
@@ -417,48 +411,11 @@ export default class Markdown {
 	}
 
 	/**
-	 * Convert element to HTML string.
-	 * @param {MDElement} el
-	 * @returns {string}
+	 * Convert element to HTML string using its own `toHTML()` implementation.
+	 * @param {MDElement} el - Markdown AST element.
+	 * @returns {string} Rendered HTML string.
 	 */
 	elementToHTML(el) {
-		if (
-			el instanceof MDHeading1 ||
-			el instanceof MDHeading2 ||
-			el instanceof MDHeading3 ||
-			el instanceof MDHeading4 ||
-			el instanceof MDHeading5 ||
-			el instanceof MDHeading6
-		) {
-			const tag = typeof el.tag === 'function' ? el.tag : el.tag
-			const endTag = typeof el.end === 'function' ? el.end : el.end
-			return `${typeof tag === 'function' ? tag(el) : tag}${el.content}${typeof endTag === 'function' ? endTag(el) : endTag}`
-		}
-		if (el instanceof MDParagraph) {
-			return `<p>${el.content}</p>`
-		}
-		if (el instanceof MDList || el instanceof MDOrderedList) {
-			const tag = el.ordered ? 'ol' : 'ul'
-			const items = el.children.map((child) => `<li>${child.content}</li>`).join('')
-			return `<${tag}>${items}</${tag}>`
-		}
-		if (el instanceof MDCodeBlock) {
-			const langClass = el.language ? ` class="language-${el.language}"` : ''
-			return `<pre><code${langClass}>${el.content}</code></pre>`
-		}
-		if (el instanceof MDBlockquote) {
-			return `<blockquote>${el.content}</blockquote>`
-		}
-		if (el instanceof MDHorizontalRule) {
-			return `<hr />`
-		}
-		// fallback to tag + content + end
-		const tag = typeof el.tag === 'function' ? el.tag : el.tag
-		const end = typeof el.end === 'function' ? el.end : el.end
-		return (
-			(typeof tag === 'function' ? tag(el) : tag) +
-			el.content +
-			(typeof end === 'function' ? end(el) : end)
-		)
+		return el.toHTML({ indent: 0 })
 	}
 }
