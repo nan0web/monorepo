@@ -1,6 +1,6 @@
 {
   "name": "@nan0web/cnai",
-  "version": "3.7.1",
+  "version": "3.9.0",
   "description": "Unified AI Kernel for NaN0Web ecosystem - LLM provider abstraction",
   "type": "module",
   "bin": {
@@ -30,6 +30,7 @@
     "package.json",
     "LICENSE",
     "README.md",
+    "assets/**/*.md",
     "bin/**/*.js",
     "src/**/*.js",
     "types/**/*.d.ts",
@@ -65,8 +66,15 @@
     "lint": "prettier --check \"src/**/*.js\"",
     "lint:fix": "prettier --write \"src/**/*.js\"",
     "precommit": "npm test",
+    "prepack": "node bin/pack-workflows.js",
     "prepublishOnly": "npm test"
   },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nan0web/nan.web.git",
+    "directory": "packages/cnai"
+  },
+  "homepage": "https://github.com/nan0web/nan.web/tree/main/packages/cnai",
   "keywords": [
     "ai",
     "llm",

@@ -13,6 +13,8 @@ import { PipelineApp } from './PipelineApp.js'
 import { CheckIntent } from './CheckIntent.js'
 import { TaskIntent } from './TaskIntent.js'
 import { InstallApp } from './InstallApp.js'
+import { UpdateApp } from './UpdateApp.js'
+import { ModelsModel } from './ModelsModel.js'
 
 /**
  * AiAppModel — domain model for AI toolkit management (RAG, Indexing, MCP).
@@ -38,6 +40,8 @@ export class AiAppModel extends ModelAsApp {
 			CheckIntent,
 			TaskIntent,
 			InstallApp,
+			UpdateApp,
+			ModelsModel,
 		],
 		positional: true,
 	}
@@ -70,8 +74,12 @@ export class AiAppModel extends ModelAsApp {
 		}
 
 		if (typeof this.command === 'string') {
+			const appName =
+				/** @type {any} */ (this._).appName ||
+				/** @type {any} */ (this.constructor).alias ||
+				'nan0ai'
 			yield show(
-				`Unknown command: "${this.command}". Run "nan0ai --help" for available commands.`,
+				`Unknown command: "${this.command}". Run "${appName} --help" for available commands.`,
 				'error'
 			)
 			return
