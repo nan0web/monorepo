@@ -74,6 +74,8 @@ export default class DBDoc extends DBAccess {
 		const authContext = AuthContext.from(context)
 		this.console.debug('set()', uri, { data })
 		await this.ensureAccess(uri, 'w', authContext)
+		this._invalidateDataCache(uri)
+		this._invalidateDirCache(uri)
 		this.data.set(uri, data)
 		const meta = this.meta.has(uri) ? this.meta.get(uri) : {}
 		this.meta.set(uri, new DocumentStat({ isFile: true, ...meta, mtimeMs: Date.now() }))
@@ -288,6 +290,10 @@ export default class DBDoc extends DBAccess {
 			}
 		}
 
+		this._invalidateDataCache(uri)
+		this._invalidateDataCache(abs)
+		this._invalidateDirCache(uri)
+		this._invalidateDirCache(abs)
 		this.data.set(abs, content)
 		const stat = this._statFromMeta(abs)
 		stat.isFile = true
@@ -405,6 +411,8 @@ export default class DBDoc extends DBAccess {
 			}
 		}
 		const str = String(this.data.get(uri) || '')
+		this._invalidateDataCache(uri)
+		this._invalidateDirCache(uri)
 		this.data.set(uri, str + chunk)
 		this.meta.set(
 			uri,
