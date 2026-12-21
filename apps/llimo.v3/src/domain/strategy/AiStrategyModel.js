@@ -27,6 +27,10 @@ export class AiStrategyModel extends ModelAsApp {
 		notFound: 'Model not found in queue: {$model}',
 		moved: 'Moved {$model} from position {$from} to {$to}',
 		invalidPosition: 'Invalid position: {$pos} (queue has {$length} items)',
+		sourceLabel: 'Source: {$source}',
+		guideTitle: 'How to modify or extend strategy:',
+		guideCommands: '  CLI: llimo3 strategy add <model@provider> | remove <model@provider> | edit',
+		guideFile: '  File: .agent/strategy.json (fields: {$fields})',
 	}
 
 	static cascadeQueue = {
@@ -97,18 +101,29 @@ export class AiStrategyModel extends ModelAsApp {
 	}
 
 	/**
+	 * Load strategy and resolve its origin metadata.
+	 * @param {any} db
+	 * @returns {Promise<{ strategy: AiStrategyModel, source: string, isLocal: boolean }>}
+	 */
+	static async loadWithSource(db) {
+		const relPath = '.agent/strategy.json'
+		try {
+			const raw = await db.fetch(relPath)
+			if (raw && typeof raw === 'object') {
+				return { strategy: new AiStrategyModel(raw), source: relPath, isLocal: true }
+			}
+		} catch {}
+		return { strategy: new AiStrategyModel(), source: 'defaults', isLocal: false }
+	}
+
+	/**
 	 * Load strategy from database
 	 * @param {any} db
 	 * @returns {Promise<AiStrategyModel>}
 	 */
 	static async loadFromDb(db) {
-		try {
-			const raw = await db.fetch('.agent/strategy.json')
-			if (raw && typeof raw === 'object') {
-				return new AiStrategyModel(raw)
-			}
-		} catch {}
-		return new AiStrategyModel()
+		const { strategy } = await AiStrategyModel.loadWithSource(db)
+		return strategy
 	}
 
 	/**
@@ -144,13 +159,21 @@ export class AiStrategyModel extends ModelAsApp {
 export class StrategyListModel extends ModelAsApp {
 	static alias = 'list'
 
+	static verbose = {
+		help: 'Show strategy source and extension guide',
+		type: 'boolean',
+		default: false,
+	}
+
 	constructor(data = {}, options = {}) {
 		super(data, options)
+		/** @type {boolean} Show strategy source and extension guide */ this.verbose
 	}
 
 	async *run() {
 		const { t, db } = /** @type {any} */ (this._)
-		const strategy = await AiStrategyModel.loadFromDb(db)
+		const { strategy, source, isLocal } = await AiStrategyModel.loadWithSource(db)
+		const payload = strategy.toPayload()
 
 		yield show(t(AiStrategyModel.UI.currentQueue), 'info')
 		for (let i = 0; i < strategy.cascadeQueue.length; i++) {
@@ -164,7 +187,16 @@ export class StrategyListModel extends ModelAsApp {
 		yield show(`  concurrencyLimit: ${strategy.concurrencyLimit}`)
 		yield show(`  cachingMode: ${strategy.cachingMode}`)
 
-		return result({ status: 'ok', strategy: strategy.toPayload() })
+		if (this.verbose) {
+			const originMsg = isLocal ? AiStrategyModel.UI.loaded : AiStrategyModel.UI.loadedGlobal
+			yield show(t(originMsg), 'info')
+			yield show(t(AiStrategyModel.UI.sourceLabel).replace('{$source}', source), 'info')
+			yield show(t(AiStrategyModel.UI.guideTitle), 'info')
+			yield show(t(AiStrategyModel.UI.guideCommands))
+			yield show(t(AiStrategyModel.UI.guideFile).replace('{$fields}', Object.keys(payload).join(', ')))
+		}
+
+		return result({ status: 'ok', strategy: payload, source, isLocal })
 	}
 }
 
@@ -288,6 +320,12 @@ export class StrategyApp extends ModelAsApp {
 		title: 'AI Strategy Management',
 	}
 
+	static verbose = {
+		help: 'Show strategy source and extension guide',
+		type: 'boolean',
+		default: false,
+	}
+
 	static command = {
 		help: 'Strategy subcommand to run',
 		options: [
@@ -303,6 +341,10 @@ export class StrategyApp extends ModelAsApp {
 	constructor(data = {}, options = {}) {
 		super(data, options)
 		/** @type {any} */ this.command
+		/** @type {boolean} Show strategy source and extension guide */ this.verbose
+		if (this.command instanceof StrategyListModel && this.verbose && !this.command.verbose) {
+			this.command.verbose = true
+		}
 	}
 
 	async *run() {

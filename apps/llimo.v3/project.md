@@ -1,5 +1,7 @@
 ---
-description: Advanced OLMUI LLM Agent & Session Orchestrator for NaN0Web
+description: Наступна ітерація LLiMo — OLMUI LLM-агент та оркестратор сесій.
+category: platform
+status: active
 tags: [agent, chat, olmui, parser]
 ---
 

@@ -27,11 +27,6 @@ import { OSExecutor } from '../src/utils/OSExecutor.js'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 const ai = new AI()
-try {
-	await ai.refreshModels()
-} catch (e) {
-	// Silence models resolution errors in offline/local modes
-}
 
 const appRoot = path.resolve(__dirname, '..')
 const db = new DB()

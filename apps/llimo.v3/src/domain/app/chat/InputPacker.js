@@ -1,0 +1,185 @@
+import path from 'node:path'
+
+/**
+ * InputPacker — expands file paths, globs, checklist references, and CLI positionals into prompt text.
+ */
+export class InputPacker {
+	/**
+	 * @param {{ db?: any, os?: any, positionals?: string[], injectedFiles?: Map<string, number> }} [options]
+	 */
+	constructor(options = {}) {
+		this.db = options.db || null
+		this.os = options.os || null
+		this.positionals = options.positionals || []
+		this.injectedFiles = options.injectedFiles || new Map()
+	}
+
+	/**
+	 * Expands a path or glob pattern into an array of `{ path, isDb }` entries.
+	 * @param {string} relativePath
+	 * @returns {Promise<Array<{ path: string, isDb: boolean }>>}
+	 */
+	async resolvePaths(relativePath) {
+		if (!relativePath) return []
+
+		if (relativePath.startsWith('@data/') || relativePath.startsWith('@workflows/')) {
+			const dbPath = relativePath.startsWith('@workflows/')
+				? `@data/uk/workflows/${relativePath.substring(11)}`
+				: relativePath
+			if (!dbPath.includes('*') && !dbPath.includes('?') && !dbPath.includes('{')) {
+				return [{ path: dbPath, isDb: true }]
+			}
+		}
+
+		if (relativePath.includes('*') || relativePath.includes('?') || relativePath.includes('{')) {
+			return this.resolveGlob(relativePath)
+		}
+
+		return [{ path: relativePath, isDb: false }]
+	}
+
+	/**
+	 * Resolves a glob pattern via DB browse or filesystem fallback.
+	 * @param {string} relativePath
+	 * @returns {Promise<Array<{ path: string, isDb: boolean }>>}
+	 */
+	async resolveGlob(relativePath) {
+		try {
+			const mm = (await import('micromatch')).default
+			const pattern = relativePath.startsWith('@workflows/')
+				? `@data/uk/workflows/${relativePath.substring(11)}`
+				: relativePath
+			const firstWildcard = pattern.search(/[\*\?\{]/)
+			const lastSlash = firstWildcard !== -1 ? pattern.lastIndexOf('/', firstWildcard) : -1
+			const baseDir = lastSlash !== -1 ? pattern.substring(0, lastSlash) : '.'
+			const matches = []
+
+			if (this.db && typeof this.db.browse === 'function') {
+				const ignore = pattern.startsWith('@')
+					? []
+					: ['.git', 'node_modules', 'dist', '.datasets', 'chat', 'releases']
+				for await (const entry of this.db.browse(baseDir, { depth: -1, ignore })) {
+					const entryPath = entry.uri || entry.path || entry.name
+					if (mm.isMatch(entryPath, pattern)) {
+						matches.push({ path: entryPath, isDb: pattern.startsWith('@') })
+					} else if (mm.isMatch(path.resolve(this.db.cwd || '.', entryPath), pattern)) {
+						matches.push({
+							path: path.resolve(this.db.cwd || '.', entryPath),
+							isDb: pattern.startsWith('@'),
+						})
+					}
+				}
+				return matches
+			}
+
+			const { readdir } = await import('node:fs/promises')
+			const globPattern = relativePath.replace(/\\/g, '/')
+			const walk = async (dir) => {
+				const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
+				for (const entry of entries) {
+					const fullPath = path.join(dir, entry.name).replace(/\\/g, '/')
+					if (entry.isDirectory()) {
+						if (entry.name !== 'node_modules' && entry.name !== '.git') await walk(fullPath)
+					} else if (mm.isMatch(fullPath, globPattern)) {
+						matches.push({ path: fullPath, isDb: false })
+					}
+				}
+			}
+			await walk(baseDir)
+			return matches
+		} catch {
+			return []
+		}
+	}
+
+	/**
+	 * Reads a single entry from DB or OS port.
+	 * @param {{ path: string, isDb: boolean }} entry
+	 * @returns {Promise<string | null>}
+	 */
+	async readEntry(entry) {
+		try {
+			if (entry.isDb && this.db) {
+				const content = await this.db.loadDocumentAs('.txt', entry.path)
+				return typeof content === 'string' ? content : null
+			}
+			if (!entry.isDb && this.os && (await this.os.exists(entry.path))) {
+				return await this.os.readFile(entry.path)
+			}
+		} catch {}
+		return null
+	}
+
+	/**
+	 * Resolves user input, loading referenced files and positional arguments.
+	 * @param {string} input
+	 * @returns {Promise<string>}
+	 */
+	async packInput(input) {
+		this.injectedFiles.clear()
+		let text = input
+
+		if (input && !input.includes('\n')) {
+			const resolved = await this.resolvePaths(input)
+			if (resolved.length === 1) {
+				const content = await this.readEntry(resolved[0])
+				if (content !== null) {
+					text = content
+					this.injectedFiles.set(resolved[0].path, Buffer.byteLength(content, 'utf8'))
+				}
+			}
+		}
+
+		const injected = new Set()
+		const outputLines = []
+		for (const line of text.split('\n')) {
+			const block = await this.expandChecklistLine(line, injected)
+			outputLines.push(...block)
+		}
+		text = outputLines.join('\n')
+
+		if (Array.isArray(this.positionals)) {
+			for (const file of this.positionals) {
+				if (typeof file !== 'string') continue
+				for (const entry of await this.resolvePaths(file)) {
+					if (injected.has(entry.path)) continue
+					injected.add(entry.path)
+					const content = await this.readEntry(entry)
+					if (content === null) continue
+					this.injectedFiles.set(entry.path, Buffer.byteLength(content, 'utf8'))
+					const filename = entry.path.split('/').pop() || entry.path
+					const ext = entry.path.split('.').pop() || 'txt'
+					text += `\n\n#### [${filename}](${entry.path})\n\`\`\`${ext}\n${content}\n\`\`\``
+				}
+			}
+		}
+
+		return text
+	}
+
+	/**
+	 * Expands `- [label](path)` checklist lines into fenced code blocks.
+	 * @param {string} line
+	 * @param {Set<string>} injected
+	 * @returns {Promise<string[]>}
+	 */
+	async expandChecklistLine(line, injected) {
+		if (!line.startsWith('- [') || !line.endsWith(')')) return [line]
+		const parts = line.slice(3, -1).split('](')
+		if (parts.length !== 2 || !parts[1]) return [line]
+		const [label, relativePath] = parts
+		const resolved = await this.resolvePaths(relativePath)
+		const out = []
+		for (const entry of resolved) {
+			if (injected.has(entry.path)) continue
+			injected.add(entry.path)
+			const content = await this.readEntry(entry)
+			if (content === null) continue
+			this.injectedFiles.set(entry.path, Buffer.byteLength(content, 'utf8'))
+			const ext = entry.path.split('.').pop() || 'txt'
+			const displayLabel = resolved.length > 1 ? entry.path.split('/').pop() || entry.path : label
+			out.push(`#### [${displayLabel}](${entry.path})`, `\`\`\`${ext}`, content, '```')
+		}
+		return out.length > 0 ? out : [line]
+	}
+}

@@ -7,6 +7,7 @@
   },
   "main": "src/index.js",
   "bin": {
+    "llimo": "bin/llimo.js",
     "llimo3": "bin/llimo.js"
   },
   "type": "module",
@@ -25,7 +26,8 @@
     "clean:modules": "rm -rf node_modules/",
     "test": "node --test --test-timeout=3333 'src/**/*.test.js'",
     "test:stories": "node --test --test-timeout=5000 'test/stories.test.js'",
-    "test:all": "npm run test && npm run test:stories && npm run build"
+    "test:all": "npm run test && npm run test:stories && npm run build",
+    "inspect": "nan0inspect domain"
   },
   "keywords": [
     "llm",
@@ -47,6 +49,7 @@
   },
   "dependencies": {
     "@nan0web/ai": "workspace:*",
+    "@nan0web/cnai": "workspace:*",
     "@nan0web/db": "workspace:*",
     "@nan0web/db-fs": "workspace:*",
     "@nan0web/i18n": "workspace:*",

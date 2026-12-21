@@ -1,6 +1,7 @@
 import { ModelAsApp, result } from '@nan0web/ui'
 import DBFS from '@nan0web/db-fs'
 
+import { AgentsDocument, ModelsModel } from '@nan0web/cnai'
 import { ChatSessionModel } from './ChatSessionModel.js'
 import { StrategyApp } from '../strategy/AiStrategyModel.js'
 import { StatsReportModel } from '../stats/StatsReportModel.js'
@@ -21,6 +22,8 @@ export class LlimoApp extends ModelAsApp {
 		help: 'Command to execute',
 		options: [
 			ChatSessionModel,
+			ModelsModel,
+			AgentsDocument,
 			StrategyApp,
 			StatsReportModel,
 			WorkflowApp,

@@ -8,7 +8,7 @@ export class LlimoApp extends ModelAsApp {
     };
     static command: {
         help: string;
-        options: (typeof StrategyApp | typeof ChatSessionModel | typeof StatsReportModel | typeof WorkflowApp | typeof InspectorApp | typeof PipelineApp)[];
+        options: (typeof StrategyApp | typeof ChatSessionModel | typeof StatsReportModel | typeof WorkflowApp | typeof InspectorApp | typeof PipelineApp | typeof ModelsModel | typeof AgentsDocument)[];
         positional: boolean;
         default: typeof ChatSessionModel;
     };
@@ -27,3 +27,5 @@ import { StatsReportModel } from '../stats/StatsReportModel.js';
 import { WorkflowApp } from '../workflow/WorkflowApp.js';
 import InspectorApp from '@nan0web/inspect/ui/cli';
 import { PipelineApp } from '../pipeline/PipelineApp.js';
+import { ModelsModel } from '@nan0web/cnai';
+import { AgentsDocument } from '@nan0web/cnai';

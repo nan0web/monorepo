@@ -1,0 +1,76 @@
+/**
+ * PromptBuilder — composes system prompt, workflows, and cascading AGENTS.md rules.
+ */
+export class PromptBuilder {
+    /**
+     * @param {{ db?: any, t?: Function, pipelinePhase?: string, pipelineWorkflows?: string[], workspaceRoot?: string }} [options]
+     */
+    constructor(options?: {
+        db?: any;
+        t?: Function;
+        pipelinePhase?: string;
+        pipelineWorkflows?: string[];
+        workspaceRoot?: string;
+    });
+    db: any;
+    t: Function;
+    pipelinePhase: string | undefined;
+    pipelineWorkflows: string[] | undefined;
+    workspaceRoot: string | undefined;
+    _platformRegistry: {
+        workflows: {};
+        inspectors: {};
+    } | null;
+    /**
+     * Loads and composes cascading AGENTS.md rules via @nan0web/cnai AgentsDocument.
+     * @param {string} [entryPath='AGENTS.md'] Entry AGENTS.md path
+     * @returns {Promise<{ system: string, user: string, rules: any[], trace: any }>}
+     */
+    loadAgentsCascade(entryPath?: string): Promise<{
+        system: string;
+        user: string;
+        rules: any[];
+        trace: any;
+    }>;
+    /**
+     * Detects whether workspace is NaN•Web / scaffold request and resolves current phase.
+     * @param {string} input
+     * @returns {Promise<{ isNan0Web: boolean, isScaffoldRequest: boolean, currentPhase: string }>}
+     */
+    detectContext(input: string): Promise<{
+        isNan0Web: boolean;
+        isScaffoldRequest: boolean;
+        currentPhase: string;
+    }>;
+    /**
+     * Detects current pipeline phase from working directory.
+     * @param {boolean} isNan0Web
+     * @returns {Promise<string>}
+     */
+    detectPhaseFromFs(isNan0Web: boolean): Promise<string>;
+    /**
+     * Builds the full system prompt from system.md, workflows, and AGENTS.md cascade.
+     * @param {string} [locale='uk']
+     * @param {{ input?: string, workflow?: string | string[] }} [ctx]
+     * @returns {Promise<string>}
+     */
+    buildSystemPrompt(locale?: string, ctx?: {
+        input?: string;
+        workflow?: string | string[];
+    }): Promise<string>;
+    /**
+     * Loads a workflow markdown file from registry or DB fallback.
+     * @param {string} name
+     * @param {string} [locale='uk']
+     * @returns {Promise<string>}
+     */
+    loadWorkflow(name: string, locale?: string): Promise<string>;
+    /**
+     * Scans workspace packages for nan0web.nan0 workflow/inspector manifests.
+     * @returns {Promise<{ workflows: Record<string, string>, inspectors: Record<string, string> }>}
+     */
+    getPlatformRegistry(): Promise<{
+        workflows: Record<string, string>;
+        inspectors: Record<string, string>;
+    }>;
+}

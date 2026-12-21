@@ -24,6 +24,10 @@ export class AiStrategyModel extends ModelAsApp {
         notFound: string;
         moved: string;
         invalidPosition: string;
+        sourceLabel: string;
+        guideTitle: string;
+        guideCommands: string;
+        guideFile: string;
     };
     static cascadeQueue: {
         help: string;
@@ -66,6 +70,16 @@ export class AiStrategyModel extends ModelAsApp {
         type: string;
     };
     /**
+     * Load strategy and resolve its origin metadata.
+     * @param {any} db
+     * @returns {Promise<{ strategy: AiStrategyModel, source: string, isLocal: boolean }>}
+     */
+    static loadWithSource(db: any): Promise<{
+        strategy: AiStrategyModel;
+        source: string;
+        isLocal: boolean;
+    }>;
+    /**
      * Load strategy from database
      * @param {any} db
      * @returns {Promise<AiStrategyModel>}
@@ -97,7 +111,13 @@ export class AiStrategyModel extends ModelAsApp {
  */
 export class StrategyListModel extends ModelAsApp {
     static alias: string;
+    static verbose: {
+        help: string;
+        type: string;
+        default: boolean;
+    };
     constructor(data?: {}, options?: {});
+    /** @type {boolean} Show strategy source and extension guide */ verbose: boolean;
     run(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
 }
 /**
@@ -144,6 +164,11 @@ export class StrategyApp extends ModelAsApp {
     static UI: {
         title: string;
     };
+    static verbose: {
+        help: string;
+        type: string;
+        default: boolean;
+    };
     static command: {
         help: string;
         options: (typeof StrategyEditModel)[];
@@ -152,6 +177,7 @@ export class StrategyApp extends ModelAsApp {
     };
     constructor(data?: {}, options?: {});
     /** @type {any} */ command: any;
+    /** @type {boolean} Show strategy source and extension guide */ verbose: boolean;
     run(): AsyncGenerator<any, any, any>;
 }
 import { ModelAsApp } from '@nan0web/ui';
