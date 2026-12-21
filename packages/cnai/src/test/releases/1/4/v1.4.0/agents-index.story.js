@@ -2,7 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { runGenerator } from '@nan0web/ui'
 import DB from '@nan0web/db'
-import { IndexWorkspaceApp } from '../../../../../domain/IndexWorkspaceApp.js'
+import { IndexWorkspaceApp } from '../../../../../domain/apps/IndexWorkspaceApp.js'
 
 describe('IndexWorkspaceApp Agents Indexing', () => {
 	it('successfully builds the agents index from DB in-memory', async () => {

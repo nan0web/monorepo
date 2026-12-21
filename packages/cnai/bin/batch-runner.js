@@ -3,8 +3,8 @@
 import path from 'node:path'
 import fs from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { runBatchQueue } from '../src/domain/batch.js'
-import { AgentOrchestrator } from '../src/domain/AgentOrchestrator.js'
+import { runBatchQueue } from '../src/domain/utils/batch.js'
+import { AgentOrchestrator } from '../src/domain/agents/AgentOrchestrator.js'
 import { DBFS } from '@nan0web/db-fs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))

@@ -2,14 +2,14 @@ import { describe, it, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { DocsParser, DatasetParser } from '@nan0web/test'
 import FS from '@nan0web/db-fs'
-import { AI } from './domain/AI.js'
-import { TestAI } from './domain/TestAI.js'
-import { ModelInfo } from './domain/ModelInfo.js'
-import { Usage } from './domain/Usage.js'
+import { AI } from './domain/core/AI.js'
+import { TestAI } from './domain/core/TestAI.js'
+import { ModelInfo } from './domain/core/ModelInfo.js'
+import { Usage } from './domain/core/Usage.js'
 
-import { AgentOrchestrator } from './domain/AgentOrchestrator.js'
-import { CnaiRefactorAgent } from './domain/CnaiRefactorAgent.js'
-import { parseBoundaries } from './domain/BoundaryParser.js'
+import { AgentOrchestrator } from './domain/agents/AgentOrchestrator.js'
+import { CnaiRefactorAgent } from './domain/agents/CnaiRefactorAgent.js'
+import { parseBoundaries } from './domain/utils/BoundaryParser.js'
 
 const fs = new FS()
 let pkg

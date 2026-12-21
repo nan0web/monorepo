@@ -119,4 +119,4 @@ declare function getModels(): {
  * @returns {ModelInfo[]}
  */
 declare function makeFlat(models: HuggingFaceModelInfo[]): ModelInfo[];
-import { ModelInfo } from '../domain/ModelInfo.js';
+import { ModelInfo } from '../domain/core/ModelInfo.js';

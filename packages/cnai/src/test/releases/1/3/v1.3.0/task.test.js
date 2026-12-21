@@ -1,8 +1,8 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { VectorDB } from '../../../../../domain/VectorDB.js'
-import { Embedder } from '../../../../../domain/Embedder.js'
+import { VectorDB } from '../../../../../domain/index/VectorDB.js'
+import { Embedder } from '../../../../../domain/index/Embedder.js'
 import { ModelError, Model } from '@nan0web/types'
 
 describe('Release v1.3.0 - Model-as-Schema v2 & Contextual ModelError', () => {

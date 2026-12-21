@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import os from 'node:os'
 import fs from 'node:fs/promises'
-import { VectorDB } from '../../../../../domain/VectorDB.js'
+import { VectorDB } from '../../../../../domain/index/VectorDB.js'
 
 describe('Release v1.4.1 - Stabilization & Resilience', () => {
 	it('VectorDB should automatically initialize default DBFS if none provided', () => {

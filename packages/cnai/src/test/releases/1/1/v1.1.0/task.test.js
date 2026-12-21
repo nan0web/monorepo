@@ -17,7 +17,7 @@ describe('Release v1.1.0 - Scoring Matrix & Exports', () => {
 	})
 	
 	it('AI implements scoring logic and fallback queue', async () => {
-		const { AI } = await import('../../../../../domain/AI.js')
+		const { AI } = await import('../../../../../domain/core/AI.js')
 		const ai = new AI()
 		
 		assert.equal(typeof ai.computeModelScore, 'function', 'AI must implement computeModelScore')
@@ -25,7 +25,7 @@ describe('Release v1.1.0 - Scoring Matrix & Exports', () => {
 	})
 
 	it('computeModelScore uses multiplicative matrix (contract)', async () => {
-		const { AI } = await import('../../../../../domain/AI.js')
+		const { AI } = await import('../../../../../domain/core/AI.js')
 
 		const ai = new AI({
 			models: [

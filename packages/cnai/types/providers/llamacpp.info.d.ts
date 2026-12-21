@@ -28,4 +28,4 @@ declare const LLAMACPP_MODELS: {
         modality: string;
     };
 }[];
-import { ModelInfo } from '../domain/ModelInfo.js';
+import { ModelInfo } from '../domain/core/ModelInfo.js';

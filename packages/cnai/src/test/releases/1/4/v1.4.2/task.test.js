@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { IndexWorkspaceApp } from '../../../../../../src/domain/IndexWorkspaceApp.js'
+import { IndexWorkspaceApp } from '../../../../../domain/apps/IndexWorkspaceApp.js'
 import DB from '@nan0web/db'
 
 describe('v1.4.2 Release Contract: Fix sealed DB error in IndexWorkspaceApp', () => {

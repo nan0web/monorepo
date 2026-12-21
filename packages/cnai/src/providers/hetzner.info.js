@@ -1,5 +1,5 @@
-import { ModelInfo } from '../domain/ModelInfo.js'
-import { Pricing } from '../domain/Pricing.js'
+import { ModelInfo } from '../domain/core/ModelInfo.js'
+import { Pricing } from '../domain/core/Pricing.js'
 
 /**
  * Supported Models for Hetzner Inference

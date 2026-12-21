@@ -24,6 +24,7 @@
     "@nan0web/ui",
     "@nan0web/ui-cli",
     "@nan0web/i18n",
+    "@nan0web/markdown",
     "@modelcontextprotocol/sdk",
     "@nan0web/db-fs"
   ],

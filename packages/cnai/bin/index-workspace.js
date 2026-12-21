@@ -4,7 +4,7 @@
  * index-workspace.js — OLMUI runner. 
  * CLI Adapter for workspace indexing. All logic lives in IndexWorkspaceApp.
  */
-import { IndexWorkspaceApp } from '../src/domain/IndexWorkspaceApp.js'
+import { IndexWorkspaceApp } from '../src/domain/apps/IndexWorkspaceApp.js'
 import { bootstrapApp } from '@nan0web/ui-cli'
 
 import fs from 'node:fs'

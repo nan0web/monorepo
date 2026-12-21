@@ -9,4 +9,4 @@ declare function getModels(): {
     }][];
 };
 declare function makeFlat(models?: any[]): ModelInfo[];
-import { ModelInfo } from '../domain/ModelInfo.js';
+import { ModelInfo } from '../domain/core/ModelInfo.js';

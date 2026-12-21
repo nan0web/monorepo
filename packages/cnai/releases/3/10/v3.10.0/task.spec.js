@@ -1,12 +1,12 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { Model } from '@nan0web/types'
-import { Projection } from '../../../../src/domain/Projection.js'
-import { FractalIndexer } from '../../../../src/domain/FractalIndexer.js'
-import { CnaiSearchAgent } from '../../../../src/domain/CnaiSearchAgent.js'
-import { buildSdkParams } from '../../../../src/domain/AiFallback.js'
-import { AI } from '../../../../src/domain/AI.js'
-import { ModelInfo } from '../../../../src/domain/ModelInfo.js'
+import { Projection } from '../../../../src/domain/index/Projection.js'
+import { FractalIndexer } from '../../../../src/domain/index/FractalIndexer.js'
+import { CnaiSearchAgent } from '../../../../src/domain/agents/CnaiSearchAgent.js'
+import { buildSdkParams } from '../../../../src/domain/core/AiFallback.js'
+import { AI } from '../../../../src/domain/core/AI.js'
+import { ModelInfo } from '../../../../src/domain/core/ModelInfo.js'
 
 describe('v3.10.0 — Context Projection, AST Deduplication, Search Agent & Prompt Caching', () => {
 	describe('Projection contract', () => {

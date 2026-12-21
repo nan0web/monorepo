@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { appendMcpCall, buildMcpCallEntry } from '../../bin/mcp-server.js'
+import { appendMcpCall, buildMcpCallEntry } from '../domain/apps/McpServerApp.js'
 
 describe('MCP calls JSONL logging (nan0web-knowledge)', () => {
 	it('buildMcpCallEntry creates canonical record with required fields', () => {

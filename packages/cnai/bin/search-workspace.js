@@ -4,7 +4,7 @@
  * search-workspace.js — OLMUI runner.
  * CLI Adapter for workspace semantic search. All logic lives in SearchSourcesIntent.
  */
-import { SearchSourcesIntent } from '../src/domain/SearchSourcesIntent.js'
+import { SearchSourcesIntent } from '../src/domain/intents/SearchSourcesIntent.js'
 import { bootstrapApp } from '@nan0web/ui-cli'
 
 import fs from 'node:fs'

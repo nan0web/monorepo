@@ -1,9 +1,9 @@
 import { describe, it, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { SpecRunner } from '@nan0web/ui/testing'
-import { IndexWorkspaceApp } from '../../../../../domain/IndexWorkspaceApp.js'
-import { MarkdownIndexer } from '../../../../../domain/MarkdownIndexer.js'
-import { Embedder } from '../../../../../domain/Embedder.js'
+import { IndexWorkspaceApp } from '../../../../../domain/apps/IndexWorkspaceApp.js'
+import { MarkdownIndexer } from '../../../../../domain/index/MarkdownIndexer.js'
+import { Embedder } from '../../../../../domain/index/Embedder.js'
 
 describe('IndexWorkspaceApp Story (SpecRunner)', () => {
 	const workspaceRoot = '/mock/root'
@@ -27,7 +27,7 @@ describe('IndexWorkspaceApp Story (SpecRunner)', () => {
 		})
 
 		const stream = [
-			{ IndexWorkspaceApp: { silent: false } },
+			{ IndexWorkspaceApp: { silent: false, project: 'ui-core' } },
 			{ show: '*' }, // Starting...
 			{ progress: '*' }, // Verifying cache...
 			{ progress: '*' }, // Scanning (docs)

@@ -11,8 +11,8 @@ describe('Release v1.0.1 - Refactoring & Architecture', () => {
 	it('moved domain models to src/domain/', async () => {
 		const models = ['AI.js', 'ModelInfo.js', 'ModelProvider.js', 'Pricing.js']
 		for (const model of models) {
-			const exists = fs.existsSync(path.join(rootDir, 'src/domain', model))
-			assert.ok(exists, `${model} should exist in src/domain/`)
+			const exists = fs.existsSync(path.join(rootDir, 'src/domain/core', model))
+			assert.ok(exists, `${model} should exist in src/domain/core/`)
 			
 			const oldExists = fs.existsSync(path.join(rootDir, 'src', model))
 			assert.equal(oldExists, false, `${model} should NOT exist in src/ anymore`)
@@ -25,7 +25,7 @@ describe('Release v1.0.1 - Refactoring & Architecture', () => {
 	})
 
 	it('ModelProvider implements validateApiKey and Model-as-Schema ui', async () => {
-		const { ModelProvider } = await import('../../../../../../src/domain/ModelProvider.js')
+		const { ModelProvider } = await import('../../../../../domain/core/ModelProvider.js')
 		assert.equal(typeof ModelProvider.validateApiKey, 'function', 'validateApiKey should be defined')
 		assert.ok(ModelProvider.ui, 'ModelProvider should have static ui for errors')
 	})

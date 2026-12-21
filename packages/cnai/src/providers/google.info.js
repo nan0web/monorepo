@@ -1,6 +1,6 @@
-import { ModelInfo } from '../domain/ModelInfo.js'
-import { Pricing } from '../domain/Pricing.js'
-import { Architecture } from '../domain/Architecture.js'
+import { ModelInfo } from '../domain/core/ModelInfo.js'
+import { Pricing } from '../domain/core/Pricing.js'
+import { Architecture } from '../domain/core/Architecture.js'
 
 function getModels() {
 	/** @type {Array<[string, {context_length: number}]>} */

@@ -1,8 +1,8 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { DB } from '@nan0web/db'
-import { Embedder } from '../../../../../domain/Embedder.js'
-import { MarkdownIndexer } from '../../../../../domain/MarkdownIndexer.js'
+import { Embedder } from '../../../../../domain/index/Embedder.js'
+import { MarkdownIndexer } from '../../../../../domain/index/MarkdownIndexer.js'
 
 describe('v3.1.1 E5 prefixing contract', () => {
 	it('should prepend query: prefix for E5 query embeddings', async () => {

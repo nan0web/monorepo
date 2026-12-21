@@ -1,10 +1,10 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import DB from '@nan0web/db'
-import { InstallApp } from '../../../../src/domain/InstallApp.js'
-import { UpdateApp } from '../../../../src/domain/UpdateApp.js'
-import { EditorDetector } from '../../../../src/domain/EditorDetector.js'
-import { AiAppModel } from '../../../../src/domain/AiAppModel.js'
+import { InstallApp } from '../../../../src/domain/apps/InstallApp.js'
+import { UpdateApp } from '../../../../src/domain/apps/UpdateApp.js'
+import { EditorDetector } from '../../../../src/domain/utils/EditorDetector.js'
+import { AiAppModel } from '../../../../src/domain/apps/AiAppModel.js'
 
 /**
  * Creates an isolated in-memory DB with standard virtual mounts for testing.

@@ -8,7 +8,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 describe('Release v1.2.0 - HNSWLib Vector RAG & MCP Server', () => {
 	it('Embedder generates vectors using a local endpoint', async () => {
-		const { Embedder } = await import('../../../../../../src/domain/Embedder.js')
+		const { Embedder } = await import('../../../../../domain/index/Embedder.js')
 		// This requires a mock endpoint or a running server...
 		// For unit test purposes, we should mock fetch internally if it attempts local fetch,
 		// or at least have a method to inject fetch.
@@ -20,7 +20,7 @@ describe('Release v1.2.0 - HNSWLib Vector RAG & MCP Server', () => {
 	})
 
 	it('VectorDB creates, saves, and loads index correctly', async () => {
-		const { VectorDB } = await import('../../../../../../src/domain/VectorDB.js')
+		const { VectorDB } = await import('../../../../../domain/index/VectorDB.js')
 		const vdb = new VectorDB({ dim: 3 })
 		vdb.addVector([1.0, 0.0, 0.0], { file: 'test1.md' })
 		vdb.addVector([0.0, 1.0, 0.0], { file: 'test2.md' })
@@ -42,7 +42,7 @@ describe('Release v1.2.0 - HNSWLib Vector RAG & MCP Server', () => {
 	})
 
 	it('MarkdownIndexer chunks Markdown logically', async () => {
-		const { MarkdownIndexer } = await import('../../../../../../src/domain/MarkdownIndexer.js')
+		const { MarkdownIndexer } = await import('../../../../../domain/index/MarkdownIndexer.js')
 		const markdown = `# Title\n\nSome text.\n## Section 1\nSection 1 content.\n## Section 2\nSection 2 content.`
 		
 		const indexer = new MarkdownIndexer()

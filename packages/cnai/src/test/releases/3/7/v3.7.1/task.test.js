@@ -7,7 +7,7 @@ import {
 	fetchMlxWhisperModels,
 	buildMlxArgs,
 	normalizeWhisperLanguage,
-} from '../../../../../domain/WhisperEngine.js'
+} from '../../../../../domain/core/WhisperEngine.js'
 
 describe('Release v3.7.1: WhisperEngine Context Flags & Catalog', () => {
 	it('1. buildMlxArgs includes --condition-on-previous-text True by default and --initial-prompt when provided', () => {

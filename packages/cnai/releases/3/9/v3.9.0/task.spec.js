@@ -1,9 +1,9 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { modelFromArgv } from '@nan0web/ui-cli'
-import { AiAppModel } from '../../../../src/domain/AiAppModel.js'
-import { ModelsModel } from '../../../../src/domain/ModelsModel.js'
-import { ModelInfo } from '../../../../src/domain/ModelInfo.js'
+import { AiAppModel } from '../../../../src/domain/apps/AiAppModel.js'
+import { ModelsModel } from '../../../../src/domain/core/ModelsModel.js'
+import { ModelInfo } from '../../../../src/domain/core/ModelInfo.js'
 
 /**
  * Створює мок ModelProvider з тестовим набором моделей.

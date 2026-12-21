@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { SpecRunner } from '@nan0web/ui/testing'
-import { StoreApp } from '../../../../../domain/StoreApp.js'
+import { StoreApp } from '../../../../../domain/apps/StoreApp.js'
 
 describe('StoreApp Story (SpecRunner)', () => {
 	const workspaceRoot = process.cwd()

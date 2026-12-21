@@ -13,4 +13,4 @@ export default _default;
  * @returns {ModelInfo[]}
  */
 declare function makeFlat(models: object[]): ModelInfo[];
-import { ModelInfo } from '../domain/ModelInfo.js';
+import { ModelInfo } from '../domain/core/ModelInfo.js';

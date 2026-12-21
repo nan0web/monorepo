@@ -4,11 +4,11 @@ import path from 'node:path'
 import os from 'node:os'
 import { fileURLToPath } from 'node:url'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-import { parseBoundaries } from '../../../../../domain/BoundaryParser.js'
-import { AgentOrchestrator } from '../../../../../domain/AgentOrchestrator.js'
-import { CnaiRefactorAgent } from '../../../../../domain/CnaiRefactorAgent.js'
-import { AiAppModel } from '../../../../../domain/AiAppModel.js'
-import { SysBuildAgent } from '../../../../../domain/SysBuildAgent.js'
+import { parseBoundaries } from '../../../../../domain/utils/BoundaryParser.js'
+import { AgentOrchestrator } from '../../../../../domain/agents/AgentOrchestrator.js'
+import { CnaiRefactorAgent } from '../../../../../domain/agents/CnaiRefactorAgent.js'
+import { AiAppModel } from '../../../../../domain/apps/AiAppModel.js'
+import { SysBuildAgent } from '../../../../../domain/agents/SysBuildAgent.js'
 
 describe('Release v1.4.0 - Agent Orchestrator & Zero-Hallucination Search', () => {
 	it('BoundaryParser: parses file properly', () => {
@@ -85,7 +85,7 @@ fixed content
 	})
 
 	it('AiAppModel: Phase 1 & Phase 2 Zero-Hallucination Search', async () => {
-		const { VectorDB } = await import('../../../../../domain/VectorDB.js')
+		const { VectorDB } = await import('../../../../../domain/index/VectorDB.js')
 		const vdbTemp = new VectorDB({ dim: 1024 })
 		const tempIndex = path.join(os.tmpdir(), 'nan0web-temp-index.bin')
 		await vdbTemp.save(tempIndex)
