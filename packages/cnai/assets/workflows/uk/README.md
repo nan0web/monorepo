@@ -23,6 +23,7 @@
 | **[check.md](./check.md)** | автоматизована перевірка та виправлення проєкту |
 | **[cli-gallery.md](./cli-gallery.md)** | Формування та перевірка CLI Галереї (Snapshots) |
 | **[cnai-context.md](./cnai-context.md)** | Оптимізація контексту AI-асистента — Docs-First, мінімалізм читання, --level 1 |
+| **[cocodev-orchestrator.md](./cocodev-orchestrator.md)** | CoCoDev Orchestrator — протокол делегування субагентам, CNAI-First пошук та матриця інваріантів розробки NaN•Web |
 | **[cocodev.md](./cocodev.md)** | CoCoDev — Continuous Collaborative Development (Фрактальний цикл K <= 7) |
 | **[code-style.md](./code-style.md)** | Естетика коду, стиль, типізація та іконки — правила оформлення коду NaN•Web |
 | **[codebase.md](./codebase.md)** | Взаємодія з кодовою базою |

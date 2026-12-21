@@ -67,8 +67,21 @@ export function modelFromArgv(ModelClass, argv = [], appOptions = {}) {
 
 	extract(ModelClass)
 
+	const normalizedArgv = []
+	for (let i = 0; i < argv.length; i++) {
+		const arg = argv[i]
+		if (arg.startsWith('--') && !arg.includes('=')) {
+			const opt = options[arg.slice(2)]
+			if (opt?.type === 'string' && argv[i + 1]?.startsWith('-')) {
+				normalizedArgv.push(`${arg}=true`)
+				continue
+			}
+		}
+		normalizedArgv.push(arg)
+	}
+
 	const { positionals, values } = parseArgs({
-		args: argv,
+		args: normalizedArgv,
 		options,
 		allowPositionals: true,
 		strict: false,

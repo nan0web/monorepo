@@ -85,4 +85,10 @@ describe('modelFromArgv', () => {
 		assert.equal(model.target, 'b')
 		assert.equal(model.from, 'uk')
 	})
+
+	it('treats valueless string option before another flag as "true" without swallowing the flag', () => {
+		const model = modelFromArgv(TestModel, ['--from', '-q'])
+		assert.equal(model.from, 'true')
+		assert.equal(model.quiet, true)
+	})
 })

@@ -1,3 +1,46 @@
+/** @typedef {"cerebras" | "openrouter" | "huggingface" | "llamacpp" | "google" | "groq" | "mistral" | "hetzner"} AvailableProvider */
+/**
+ * @typedef {Object} HuggingFaceProviderInfo
+ * @property {string} provider
+ * @property {string} status
+ * @property {number} context_length
+ * @property {{ input: number, output: number }} pricing
+ * @property {boolean} supports_tools
+ * @property {boolean} supports_structured_output
+ * @property {boolean} is_model_author
+ */
+/**
+ * @typedef {Object} ProviderTrace
+ * @property {string} provider
+ * @property {'cache' | 'api' | 'fallback' | 'skipped'} source
+ * @property {string} cacheFile
+ * @property {number | null} updatedAt
+ * @property {'fresh' | 'stale' | 'missing' | 'bypassed'} ttlStatus
+ * @property {number} count
+ * @property {string} [reason]
+ * @property {string} [error]
+ */
+export class CacheConfig {
+    /**
+     * @param {Partial<CacheConfig> | Record<string, any>} [input] Initial cache settings
+     */
+    constructor(input?: Partial<CacheConfig> | Record<string, any>);
+    /** @type {number} Cache duration – 1 hour (in milliseconds) */
+    ttl: number;
+    /** @type {string} Path template for cache files */
+    file: string;
+    /**
+     * @param {string} provider
+     * @return {string}
+     */
+    getFile(provider: string): string;
+    /**
+     * @param {number} time File change time in milliseconds
+     * @param {number} [now] Now time in milliseconds
+     * @returns {boolean}
+     */
+    isAlive(time: number, now?: number): boolean;
+}
 export const ProviderConfig: {};
 export class ModelProvider {
     /** @type {AvailableProvider[]} */
@@ -25,13 +68,26 @@ export class ModelProvider {
      * @param {Object} [input] Initial provider settings
      * @param {any} [input.fs] Optional DB facade for cache persistence
      * @param {CacheConfig} [input.cache] Optional custom cache config
+     * @param {string} [input.cacheFile] Optional override for cache path template
      */
     constructor(input?: {
         fs?: any;
         cache?: CacheConfig;
+        cacheFile?: string;
     });
     get cachePath(): string;
     get cacheConfig(): CacheConfig;
+    /**
+     * Inspect cache status and load rows if fresh.
+     * @param {string} provider
+     * @returns {Promise<{ rows: object[] | null, file: string, mtimeMs: number | null, ttlStatus: 'fresh' | 'stale' | 'missing' }>}
+     */
+    inspectCache(provider: string): Promise<{
+        rows: object[] | null;
+        file: string;
+        mtimeMs: number | null;
+        ttlStatus: "fresh" | "stale" | "missing";
+    }>;
     /**
      * Load the cache file if it exists and is fresh.
      * @param {string} provider
@@ -81,12 +137,14 @@ export class ModelProvider {
      * @param {object} [options={}]
      * @param {function(string, string[]): void} [options.onBefore] Called before fetch.
      * @param {function(string, any, ModelInfo[]): void} [options.onData] Called after normalization.
+     * @param {function(ProviderTrace): void} [options.onTrace] Called with cache/source trace.
      * @param {boolean} [options.noCache]
      * @returns {Promise<Map<string, ModelInfo>>}
      */
     getAll(options?: {
         onBefore?: (arg0: string, arg1: string[]) => void;
         onData?: (arg0: string, arg1: any, arg2: ModelInfo[]) => void;
+        onTrace?: (arg0: ProviderTrace) => void;
         noCache?: boolean;
     }): Promise<Map<string, ModelInfo>>;
     /**
@@ -110,37 +168,14 @@ export type HuggingFaceProviderInfo = {
     supports_structured_output: boolean;
     is_model_author: boolean;
 };
-/** @typedef {"cerebras" | "openrouter" | "huggingface" | "llamacpp" | "google" | "groq" | "mistral" | "hetzner"} AvailableProvider */
-/**
- * @typedef {Object} HuggingFaceProviderInfo
- * @property {string} provider
- * @property {string} status
- * @property {number} context_length
- * @property {{ input: number, output: number }} pricing
- * @property {boolean} supports_tools
- * @property {boolean} supports_structured_output
- * @property {boolean} is_model_author
- */
-declare class CacheConfig {
-    /**
-     * @param {Partial<CacheConfig> | Record<string, any>} [input] Initial cache settings
-     */
-    constructor(input?: Partial<CacheConfig> | Record<string, any>);
-    /** @type {number} Cache duration – 1 hour (in milliseconds) */
-    ttl: number;
-    /** @type {string} Path template for cache files */
-    file: string;
-    /**
-     * @param {string} provider
-     * @return {string}
-     */
-    getFile(provider: string): string;
-    /**
-     * @param {number} time File change time in milliseconds
-     * @param {number} [now] Now time in milliseconds
-     * @returns {boolean}
-     */
-    isAlive(time: number, now?: number): boolean;
-}
+export type ProviderTrace = {
+    provider: string;
+    source: "cache" | "api" | "fallback" | "skipped";
+    cacheFile: string;
+    updatedAt: number | null;
+    ttlStatus: "fresh" | "stale" | "missing" | "bypassed";
+    count: number;
+    reason?: string;
+    error?: string;
+};
 import { ModelInfo } from './ModelInfo.js';
-export {};

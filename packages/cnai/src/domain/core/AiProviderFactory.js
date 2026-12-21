@@ -98,7 +98,7 @@ export async function createAiProvider(provider, env = process.env) {
 			const { createOpenAI } = await import('@ai-sdk/openai')
 			return createOpenAI({
 				apiKey: env.HETZNER_API_TOKEN || env.HETZNER_API_KEY,
-				baseURL: 'https://inference.hetzner.com/api/v1',
+				baseURL: 'https://inference.hetzner.com/v1',
 			})
 		}
 		default:

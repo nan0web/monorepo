@@ -85,6 +85,10 @@ export class ModelInfo extends Model {
         help: string;
         default: boolean;
     };
+    static scores: {
+        help: string;
+        default: {};
+    };
     /**
      * @param {Partial<ModelInfo> & { volume?: number }} [data] Initial state with optional volume
      * @param {Partial<import('@nan0web/types').ModelOptions>} [options] Model options
@@ -112,6 +116,7 @@ export class ModelInfo extends Model {
     /** @type {Pricing} Commercial metrics */ pricing: Pricing;
     /** @type {TopProvider} Org/Owner metadata */ top_provider: TopProvider;
     /** @type {Limits} Active rate limits */ limits: Limits;
+    /** @type {Record<string, any>} Benchmark scores */ scores: Record<string, any>;
     _volume: number;
     /** @param {number} v */
     set volume(v: number);

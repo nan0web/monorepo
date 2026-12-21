@@ -18,4 +18,22 @@ describe('Table Implementation Unit Tests', () => {
         assert.ok(output.includes('Apple'))
         assert.ok(output.includes('Banana'))
     })
+
+    it('should forward widths option to Logger.table', async () => {
+        const calls = []
+        const mockLogger = {
+            info: () => {},
+            table: (rows, cols, opts) => calls.push({ rows, cols, opts }),
+        }
+        await table({
+            data: [{ a: 'x', b: 'y' }],
+            columns: ['a', 'b'],
+            aligns: ['left', 'right'],
+            widths: [12, 8],
+            interactive: false,
+            logger: mockLogger,
+        })
+        assert.equal(calls.length, 1)
+        assert.deepEqual(calls[0].opts, { aligns: ['left', 'right'], widths: [12, 8] })
+    })
 })

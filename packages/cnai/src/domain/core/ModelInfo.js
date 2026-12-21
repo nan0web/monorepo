@@ -33,6 +33,7 @@ export class ModelInfo extends Model {
 	}
 	static status = { help: 'Deployment status', options: ['live', 'staging'], default: 'staging' }
 	static is_moderated = { help: 'Is the output moderated by provider?', default: false }
+	static scores = { help: 'External and manual benchmark scores', default: {} }
 
 	/**
 	 * @param {Partial<ModelInfo> & { volume?: number }} [data] Initial state with optional volume
@@ -60,6 +61,7 @@ export class ModelInfo extends Model {
 		/** @type {Pricing} Commercial metrics */ this.pricing
 		/** @type {TopProvider} Org/Owner metadata */ this.top_provider
 		/** @type {Limits} Active rate limits */ this.limits
+		/** @type {Record<string, any>} Benchmark scores */ this.scores
 
 		this.supported_parameters = Array.isArray(this.supported_parameters)
 			? [...this.supported_parameters]
@@ -72,6 +74,7 @@ export class ModelInfo extends Model {
 		this.pricing = new Pricing(this.pricing)
 		this.top_provider = new TopProvider(this.top_provider)
 		this.limits = new Limits(this.limits)
+		this.scores = this.scores && typeof this.scores === 'object' ? { ...this.scores } : {}
 
 		if (data.volume) this._volume = Number(data.volume)
 	}

@@ -4,6 +4,7 @@
  * @param {Object} input
  * @param {Array<Object>} input.data - Data to display.
  * @param {Array<string>} [input.columns] - Columns to include.
+ * @param {Array<string>} [input.aligns] - Column alignments ('left' | 'right' | 'center').
  * @param {string} [input.title] - Table title.
  * @param {boolean} [input.interactive=true] - Whether to allow filtering.
  * @param {boolean} [input.instant=false] - Whether to use instant search (char-by-char).
@@ -18,6 +19,7 @@
 export function table(input: {
     data: Array<any>;
     columns?: string[] | undefined;
+    aligns?: string[] | undefined;
     title?: string | undefined;
     interactive?: boolean | undefined;
     instant?: boolean | undefined;

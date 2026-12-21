@@ -11,6 +11,8 @@ export class TableModel extends Model {
 	static UI_FILTER_PROMPT = { default: 'Enter text to filter or type exit to quit' }
 	static data = { default: [] }
 	static columns = { default: [] }
+	static aligns = { default: [] }
+	static widths = { default: [] }
 	static interactive = { default: true }
 
 	/**
@@ -25,6 +27,8 @@ export class TableModel extends Model {
 		/** @type {string} Filter prompt. */ this.UI_FILTER_PROMPT
 		/** @type {Array<any>} Table rows. */ this.data
 		/** @type {Array<any>} Column definitions. */ this.columns
+		/** @type {Array<string>} Column alignments ('left' | 'right' | 'center'). */ this.aligns
+		/** @type {Array<number>} Column widths. */ this.widths
 		/** @type {boolean} Interaction toggle. */ this.interactive
 	}
 }

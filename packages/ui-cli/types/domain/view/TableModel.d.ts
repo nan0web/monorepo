@@ -22,6 +22,12 @@ export class TableModel extends Model {
     static columns: {
         default: never[];
     };
+    static aligns: {
+        default: never[];
+    };
+    static widths: {
+        default: never[];
+    };
     static interactive: {
         default: boolean;
     };
@@ -36,6 +42,8 @@ export class TableModel extends Model {
     /** @type {string} Filter prompt. */ UI_FILTER_PROMPT: string;
     /** @type {Array<any>} Table rows. */ data: Array<any>;
     /** @type {Array<any>} Column definitions. */ columns: Array<any>;
+    /** @type {Array<string>} Column alignments ('left' | 'right' | 'center'). */ aligns: Array<string>;
+    /** @type {Array<number>} Column widths. */ widths: Array<number>;
     /** @type {boolean} Interaction toggle. */ interactive: boolean;
 }
 import { Model } from '@nan0web/types';

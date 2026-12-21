@@ -57,4 +57,31 @@ describe('Scenario: Hetzner AI Inference Integration (OLMUI)', () => {
 			else delete process.env.HETZNER_API_TOKEN
 		}
 	})
+
+	it('5. hetzner.info deduplicates case and alias variants (baai/BAAI, qwen/Qwen, z-ai/zai-org)', () => {
+		const raw = [
+			{ id: 'baai/bge-m3', context_length: 8192 },
+			{ id: 'BAAI/bge-m3', context_length: 8192 },
+			{ id: 'qwen/qwen4-35b-a3b', context_length: 1048576 },
+			{ id: 'Qwen/Qwen4-35B-A3B', context_length: 1048576 },
+			{ id: 'z-ai/glm-5.3', context_length: 1048576 },
+			{ id: 'zai-org/GLM-5.3', context_length: 1048576 },
+			{ id: 'z-ai/glm-5.3-flash', context_length: 1048576 },
+			{ id: 'zai-org/GLM-5.3-Flash', context_length: 1048576 },
+			{ id: 'Aleph-Alpha/Bienenelfe-1', context_length: 262144 },
+		]
+		const flat = HetznerInfo.makeFlat(raw)
+		assert.equal(flat.length, 5)
+		const ids = flat.map((m) => m.id)
+		assert.ok(ids.includes('BAAI/bge-m3'))
+		assert.ok(ids.includes('Qwen/Qwen4-35B-A3B'))
+		assert.ok(ids.includes('zai-org/GLM-5.3'))
+		assert.ok(ids.includes('zai-org/GLM-5.3-Flash'))
+		assert.ok(ids.includes('Aleph-Alpha/Bienenelfe-1'))
+
+		const qwen4 = flat.find((m) => m.id === 'Qwen/Qwen4-35B-A3B')
+		assert.ok(qwen4.pricing.speed > 0)
+		assert.ok(qwen4.scores && typeof qwen4.scores === 'object')
+		assert.ok(qwen4.scores.mmluPro > 0)
+	})
 })

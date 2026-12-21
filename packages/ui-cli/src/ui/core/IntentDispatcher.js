@@ -212,7 +212,11 @@ export default class IntentDispatcher {
 		delete extra.raw
 		delete extra.silent
 
-		if (component) {
+		if (level === 'debug' && this.adapter?.console?.level !== 'debug') {
+			return
+		}
+
+		if (component && level !== 'debug') {
 			const props =
 				typeof message === 'object' ? { ...message, ...extra } : { content: message, ...extra }
 			await this.adapter.render(component, props)
@@ -220,10 +224,22 @@ export default class IntentDispatcher {
 		}
 
 		let msg = typeof message === 'string' ? message : ''
-		try {
-			const translated = t(message)
-			if (translated) msg = translated
-		} catch (e) {}
+		if (message && typeof message === 'object' && typeof message.template === 'string') {
+			const { CliStyle } = await import('../impl/CliStyle.js')
+			msg = CliStyle.formatTemplate(message, {
+				isTTY: level === 'debug' ? Boolean(process.stderr.isTTY) : Boolean(process.stdout.isTTY),
+			})
+		} else if (typeof message === 'string') {
+			try {
+				const translated = t(message)
+				if (translated) msg = translated
+			} catch (e) {}
+		}
+
+		if (level === 'debug') {
+			process.stderr.write(`${msg}\n`)
+			return
+		}
 
 		if (hint === 'markdown' || hint === 'md' || component === 'markdown' || component === 'md') {
 			const { renderMarkdown } = await import('../impl/markdown.js')

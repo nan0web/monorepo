@@ -48,7 +48,19 @@ const transformers = {
  * @property {boolean} is_model_author
  */
 
-class CacheConfig {
+/**
+ * @typedef {Object} ProviderTrace
+ * @property {string} provider
+ * @property {'cache' | 'api' | 'fallback' | 'skipped'} source
+ * @property {string} cacheFile
+ * @property {number | null} updatedAt
+ * @property {'fresh' | 'stale' | 'missing' | 'bypassed'} ttlStatus
+ * @property {number} count
+ * @property {string} [reason]
+ * @property {string} [error]
+ */
+
+export class CacheConfig {
 	/** @type {number} Cache duration – 1 hour (in milliseconds) */
 	ttl
 	/** @type {string} Path template for cache files */
@@ -57,7 +69,7 @@ class CacheConfig {
 	 * @param {Partial<CacheConfig> | Record<string, any>} [input] Initial cache settings
 	 */
 	constructor(input = {}) {
-		const { ttl = 60 * 60 * 1e3, file = 'chat/cache/{provider}.jsonl' } = input
+		const { ttl = 60 * 60 * 1e3, file = '@nan0/cache/models/{provider}.jsonl' } = input
 		/** @type {number} Cache lifetime in ms */ this.ttl = Number(ttl)
 		/** @type {string} Path template for cache files */ this.file = String(file)
 	}
@@ -210,9 +222,14 @@ export class ModelProvider {
 	 * @param {Object} [input] Initial provider settings
 	 * @param {any} [input.fs] Optional DB facade for cache persistence
 	 * @param {CacheConfig} [input.cache] Optional custom cache config
+	 * @param {string} [input.cacheFile] Optional override for cache path template
 	 */
 	constructor(input = {}) {
-		const { fs = null, cache = new CacheConfig() } = input
+		const {
+			fs = null,
+			cacheFile,
+			cache = new CacheConfig(cacheFile ? { file: cacheFile } : {}),
+		} = input
 		/** @type {any} Internal storage handle */ this.#fs = fs
 		/** @type {CacheConfig} Active cache configuration */ this.#cache = cache
 	}
@@ -226,26 +243,48 @@ export class ModelProvider {
 	}
 
 	/**
+	 * Inspect cache status and load rows if fresh.
+	 * @param {string} provider
+	 * @returns {Promise<{ rows: object[] | null, file: string, mtimeMs: number | null, ttlStatus: 'fresh' | 'stale' | 'missing' }>}
+	 */
+	async inspectCache(provider) {
+		const file = this.cacheConfig.getFile(provider)
+		if (!this.#fs) return { rows: null, file, mtimeMs: null, ttlStatus: 'missing' }
+		try {
+			const hasAccess = typeof this.#fs.access === 'function' ? await this.#fs.access(file) : true
+			if (!hasAccess) return { rows: null, file, mtimeMs: null, ttlStatus: 'missing' }
+
+			const stats =
+				typeof this.#fs.stat === 'function'
+					? await this.#fs.stat(file)
+					: await this.#fs.info?.(file)
+			if (!stats || stats.error || stats.exists === false) {
+				return { rows: null, file, mtimeMs: null, ttlStatus: 'missing' }
+			}
+			const mtimeMs = typeof stats.mtimeMs === 'number' && stats.mtimeMs > 0 ? stats.mtimeMs : null
+			const loaded =
+				typeof this.#fs.loadDocument === 'function'
+					? await this.#fs.loadDocument(file)
+					: await this.#fs.load?.(file)
+			const rows = Array.isArray(loaded) ? loaded : []
+			if (rows.length && mtimeMs !== null && this.cacheConfig.isAlive(mtimeMs)) {
+				return { rows, file, mtimeMs, ttlStatus: 'fresh' }
+			}
+			if (mtimeMs !== null) return { rows: null, file, mtimeMs, ttlStatus: 'stale' }
+		} catch {
+			// Ignore cache read errors – fall back to fresh fetch.
+		}
+		return { rows: null, file, mtimeMs: null, ttlStatus: 'missing' }
+	}
+
+	/**
 	 * Load the cache file if it exists and is fresh.
 	 * @param {string} provider
 	 * @returns {Promise<object[] | null>}
 	 */
 	async loadCache(provider) {
-		if (!this.#fs) return null
-		const file = this.cacheConfig.getFile(provider)
-		try {
-			if (await this.#fs.access(file)) {
-				const rows = (await this.#fs.load(file)) ?? []
-				if (!rows.length) return null
-				const stats = await this.#fs.info(file)
-				if (this.cacheConfig.isAlive(stats.mtimeMs)) {
-					return rows
-				}
-			}
-		} catch {
-			// Ignore cache read errors – fall back to fresh fetch.
-		}
-		return null
+		const { rows } = await this.inspectCache(provider)
+		return rows
 	}
 
 	/**
@@ -255,7 +294,12 @@ export class ModelProvider {
 	 */
 	async writeCache(data, provider) {
 		if (!this.#fs) return
-		await this.#fs.save(this.cacheConfig.getFile(provider), data)
+		const file = this.cacheConfig.getFile(provider)
+		if (typeof this.#fs.saveDocument === 'function') {
+			await this.#fs.saveDocument(file, data)
+			return
+		}
+		await this.#fs.save(file, data)
 	}
 
 	/**
@@ -300,15 +344,12 @@ export class ModelProvider {
 				return await this.#jsonFetch(`https://api.mistral.ai/v1/models`, {
 					Authorization: `Bearer ${process.env.MISTRAL_API_KEY}`,
 				})
-			case 'hetzner':
-				try {
-					const token = process.env.HETZNER_API_TOKEN || process.env.HETZNER_API_KEY
-					return await this.#jsonFetch(`https://inference.hetzner.com/api/v1/models`, {
-						Authorization: `Bearer ${token}`,
-					})
-				} catch {
-					return []
-				}
+			case 'hetzner': {
+				const token = process.env.HETZNER_API_TOKEN || process.env.HETZNER_API_KEY
+				return await this.#jsonFetch(`https://inference.hetzner.com/v1/models`, {
+					Authorization: `Bearer ${token}`,
+				})
+			}
 			default:
 				return []
 		}
@@ -421,57 +462,94 @@ export class ModelProvider {
 	 * @param {object} [options={}]
 	 * @param {function(string, string[]): void} [options.onBefore] Called before fetch.
 	 * @param {function(string, any, ModelInfo[]): void} [options.onData] Called after normalization.
+	 * @param {function(ProviderTrace): void} [options.onTrace] Called with cache/source trace.
 	 * @param {boolean} [options.noCache]
 	 * @returns {Promise<Map<string, ModelInfo>>}
 	 */
 	async getAll(options = {}) {
-		/**
-		 * @param {ModelInfo[]} all
-		 * @returns {Map<string, ModelInfo>}
-		 */
-		const convertMap = (all) => {
-			const map = new Map()
-			all
-				.filter((m) => typeof m.id === 'string' && m.id.length > 0)
-				.forEach((m) => {
-					const id = [m.id, m.provider].join('@')
-					map.set(id, m)
-				})
-			return map
-		}
-
-		const { onBefore = () => {}, onData = () => {}, noCache = false } = options
-
+		const { onBefore = () => {}, onData = () => {}, onTrace = () => {}, noCache = false } = options
 		/** @type {ModelInfo[]} */
 		const all = []
 
 		for (const name of ModelProvider.AvailableProviders) {
 			try {
 				onBefore(name, ModelProvider.AvailableProviders)
-				let raw = []
-				// Fetch if possible, else use static only.
-				try {
-					// Try cache first.
-					const cached = noCache ? null : await this.loadCache(name)
-					if (cached) {
-						raw = cached
-					} else if (ModelProvider.hasApiKey(name)) {
-						raw = await this.fetchFromProvider(name)
-						if (!noCache) await this.writeCache(raw, name)
-					}
-				} catch {
-					raw = [] // Rely on predefined.
-				}
-
-				const flat = this.flatten(raw, name)
+				const { raw, trace } = await this.#resolveProvider(name, noCache)
+				const flat =
+					trace.source === 'skipped' || (trace.source === 'fallback' && !raw.length)
+						? []
+						: this.flatten(raw, name)
+				trace.count = flat.length
 				onData(name, raw, flat)
+				onTrace(trace)
 				all.push(...flat)
 			} catch {
 				// Ignore provider processing errors
 			}
 		}
 
-		return convertMap(all)
+		const map = new Map()
+		for (const m of all) {
+			if (typeof m.id === 'string' && m.id.length > 0) {
+				map.set([m.id, m.provider].join('@'), m)
+			}
+		}
+		return map
+	}
+
+	/**
+	 * Resolves raw models and trace metadata for a single provider.
+	 * @param {AvailableProvider} name
+	 * @param {boolean} noCache
+	 * @returns {Promise<{ raw: any[], trace: ProviderTrace }>}
+	 */
+	async #resolveProvider(name, noCache) {
+		const cacheFile = this.cacheConfig.getFile(name)
+		const resolvedCacheFile =
+			typeof this.#fs?.location === 'function'
+				? this.#fs.location(cacheFile) || cacheFile
+				: cacheFile
+		/** @type {ProviderTrace} */
+		const trace = {
+			provider: name,
+			source: 'skipped',
+			cacheFile: resolvedCacheFile,
+			updatedAt: null,
+			ttlStatus: noCache ? 'bypassed' : 'missing',
+			count: 0,
+		}
+		if (!noCache) {
+			const info = await this.inspectCache(name)
+			trace.ttlStatus = info.ttlStatus
+			trace.updatedAt = info.mtimeMs
+			if (info.rows) {
+				trace.source = 'cache'
+				return { raw: info.rows, trace }
+			}
+		}
+		if (!ModelProvider.hasApiKey(name)) {
+			trace.reason = 'API key not set'
+			return { raw: [], trace }
+		}
+		let raw = []
+		try {
+			raw = await this.fetchFromProvider(name)
+			trace.source = 'api'
+		} catch (/** @type {any} */ err) {
+			trace.source = 'fallback'
+			trace.error = err?.message || String(err)
+			return { raw: [], trace }
+		}
+		if (!noCache && raw.length) {
+			try {
+				await this.writeCache(raw, name)
+				trace.updatedAt = Date.now()
+				trace.ttlStatus = 'fresh'
+			} catch (/** @type {any} */ err) {
+				trace.error = err?.message || String(err)
+			}
+		}
+		return { raw, trace }
 	}
 
 	/**

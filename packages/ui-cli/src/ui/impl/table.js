@@ -28,6 +28,7 @@ function highlight(text, query) {
  * @param {Object} input
  * @param {Array<Object>} input.data - Data to display.
  * @param {Array<string>} [input.columns] - Columns to include.
+ * @param {Array<string>} [input.aligns] - Column alignments ('left' | 'right' | 'center').
  * @param {string} [input.title] - Table title.
  * @param {boolean} [input.interactive=true] - Whether to allow filtering.
  * @param {boolean} [input.instant=false] - Whether to use instant search (char-by-char).
@@ -43,6 +44,8 @@ export async function table(input) {
 	const {
 		data: rawData,
 		columns = [],
+		aligns,
+		widths,
 		title,
 		interactive = true,
 		instant = false,
@@ -50,10 +53,15 @@ export async function table(input) {
 	} = input
 
 	const logger = input.logger || new Logger()
+	/** @type {Record<string, any>} */
+	const tableOpts = {}
+	if (aligns && aligns.length) tableOpts.aligns = aligns
+	if (widths && widths.length) tableOpts.widths = widths
+	const resolvedOpts = Object.keys(tableOpts).length ? tableOpts : undefined
 
 	if (!interactive) {
 		if (title) logger.info(title)
-		logger.table(rawData, columns)
+		logger.table(rawData, columns, /** @type {any} */ (resolvedOpts))
 		return { value: rawData, cancelled: false }
 	}
 

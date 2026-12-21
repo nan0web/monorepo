@@ -33,7 +33,7 @@ function formatTemplate(template, params) {
  * AiAppModel — domain model for AI toolkit management (RAG, Indexing, MCP).
  */
 export class AiAppModel extends ModelAsApp {
-	static alias = 'nan0ai'
+	static alias = 'cnai'
 	static UI = {
 		title: 'NaN0•Web AI Toolkit',
 		emptyQuery: 'Search query cannot be empty.',

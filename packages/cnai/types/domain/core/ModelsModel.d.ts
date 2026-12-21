@@ -1,10 +1,18 @@
 /**
+ * Normalizes heterogeneous benchmark scores into a comparable 0–100 score.
+ * Returns null for embedding models or models without benchmark data.
+ * @param {Record<string, any>} [scores]
+ * @returns {number | null}
+ */
+export function normalizeScore(scores?: Record<string, any>): number | null;
+/**
  * ModelsModel — lists, filters, and exports available LLM models and pricing.
  */
 export class ModelsModel extends ModelAsApp {
     static alias: string;
     static UI: {
         title: string;
+        usageExamples: string[];
     };
     static filter: {
         help: string;
@@ -22,9 +30,20 @@ export class ModelsModel extends ModelAsApp {
     static noHeader: {
         help: string;
         type: string;
+        alias: string;
         default: boolean;
     };
+    static width: {
+        help: string;
+        type: string;
+        default: string;
+    };
     static noCache: {
+        help: string;
+        type: string;
+        default: boolean;
+    };
+    static verbose: {
         help: string;
         type: string;
         default: boolean;
@@ -39,7 +58,9 @@ export class ModelsModel extends ModelAsApp {
     /** @type {string} Filter expression */ filter: string;
     /** @type {'table' | 'compact' | 'tsv' | 'json'} Output format */ format: "table" | "compact" | "tsv" | "json";
     /** @type {boolean} Omit header row */ noHeader: boolean;
+    /** @type {boolean | string | number[]} Column widths */ width: boolean | string | number[];
     /** @type {boolean} Bypass model cache */ noCache: boolean;
+    /** @type {boolean} Show source and cache trace */ verbose: boolean;
     /**
      * Executes the models listing command.
      * @returns {AsyncGenerator<any, any, any>}
@@ -55,7 +76,10 @@ export type ModelRow = {
     pricing: {
         prompt: number;
         completion: number;
+        input_cache_read: number;
+        speed: number;
     };
+    scores: Record<string, any>;
     supports_tools: boolean;
 };
 import { ModelAsApp } from '@nan0web/ui-cli';
