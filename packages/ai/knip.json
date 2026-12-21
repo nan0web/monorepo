@@ -1,0 +1,4 @@
+{
+	"ignore": ["bin/**", "releases/**", "src/README.md.js", "types/**"],
+	"ignoreBinaries": ["tsc", "prettier"]
+}

@@ -57,7 +57,10 @@ export class EditorDetector extends Model {
 			id: 'claude',
 			name: 'Claude Desktop',
 			configUri: '@claude/claude_desktop_config.json',
+			globalSkillsDir: '@claude/skills',
+			localSkillsDir: '@claude-local/skills',
 			globalRuleUri: '@claude/CLAUDE.md',
+			detectionUris: ['@claude-local', '@claude'],
 			type: 'mcp',
 		},
 	]

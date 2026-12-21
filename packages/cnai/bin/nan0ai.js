@@ -33,8 +33,13 @@ db.mount('@cursor-local', new DBFS({ root: path.join(cwd, '.cursor') }))
 db.mount('@vscode', new DBFS({ root: path.join(home, '.vscode') }))
 db.mount('@vscode-local', new DBFS({ root: path.join(cwd, '.vscode') }))
 db.mount('@claude', new DBFS({ root: claudeDir }))
+db.mount('@claude-local', new DBFS({ root: path.join(cwd, '.claude') }))
+db.mount('@nan0', new DBFS({ root: path.join(home, '.nan0web') }))
+
+const invokedName = path.basename(process.argv[1] || 'nan0ai', '.js')
+const appName = invokedName === 'cnai' || invokedName === 'nan0ai' ? invokedName : 'nan0ai'
 
 bootstrapApp(AiAppModel, {
 	db,
-	appName: 'nan0ai',
+	appName,
 })
