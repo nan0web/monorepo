@@ -1,6 +1,6 @@
 {
   "name": "@nan0web/cnai",
-  "version": "3.9.0",
+  "version": "3.10.0",
   "description": "Unified AI Kernel for NaN0Web ecosystem - LLM provider abstraction",
   "type": "module",
   "bin": {
@@ -96,6 +96,7 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@nan0web/db-fs": "workspace:*",
     "@nan0web/i18n": "workspace:*",
+    "@nan0web/inspect": "workspace:*",
     "@nan0web/ui": "workspace:*",
     "@nan0web/ui-cli": "workspace:*",
     "@openrouter/ai-sdk-provider": "^1.5.4",

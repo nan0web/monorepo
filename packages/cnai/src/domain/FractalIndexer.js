@@ -1,5 +1,7 @@
 import crypto from 'node:crypto'
 import { Model, ModelError } from '@nan0web/types'
+import { FastApiDiscovery } from '@nan0web/inspect/domain/ast/FastApiDiscovery'
+import { CallGraphIndex } from '@nan0web/inspect/domain/ast/CallGraphIndex'
 import { VectorDB } from './VectorDB.js'
 import { IndexCacheModel } from './IndexCacheModel.js'
 import { VaultContext } from './VaultContext.js'
@@ -42,6 +44,10 @@ export class FractalIndexer extends Model {
 		/** @type {'L0' | 'L1' | 'L2' | 'all'} Target fractal tier */ this.tier
 		/** @type {number} Maximum lines per L2 code chunk */ this.maxChunkLines =
 			Number(this.maxChunkLines) || 40
+		/** @type {FastApiDiscovery} API contract extractor from @nan0web/inspect */ this._apiDiscovery =
+			new FastApiDiscovery()
+		/** @type {CallGraphIndex} Lightweight AST call graph index */ this._callGraph =
+			new CallGraphIndex()
 	}
 
 	/**
@@ -86,23 +92,34 @@ export class FractalIndexer extends Model {
 	}
 
 	/**
-	 * Extracts compact API contract card (class/method/export signatures) for L1.
+	 * Extracts compact API contract card for L1 via FastApiDiscovery (@nan0web/inspect).
 	 * @param {string} relPath
 	 * @param {string} content
 	 * @returns {string}
 	 */
 	_extractApiCard(relPath, content) {
-		const lines = String(content).split('\n')
-		const picked = []
-		for (let i = 0; i < lines.length; i++) {
-			const line = lines[i]
-			if (/^\s*(export\s+(class|function|const)|static\s+\w+\s*=|\/\*\*|\s*\*)/.test(line)) {
-				picked.push(line)
-			} else if (/^\s*(async\s+)?[a-zA-Z_]\w*\s*\([^)]*\)\s*\{/.test(line)) {
-				picked.push(line)
-			}
-		}
-		return picked.length ? `// ${relPath}\n${picked.join('\n')}` : ''
+		const extracted = this._apiDiscovery.extractFromSource(String(content), {
+			fileName: relPath,
+			depth: 1,
+		})
+		const card = this._apiDiscovery.toApiCard(extracted)
+		return card ? `// ${relPath}\n${card}` : ''
+	}
+
+	/**
+	 * Builds lightweight AST import/export/call graph via CallGraphIndex (@nan0web/inspect).
+	 * @param {import('@nan0web/inspect/domain/ast/CallGraphIndex').FileInput[] | Record<string, string>} files
+	 */
+	buildCallGraph(files) {
+		return this._callGraph.buildIndex(files)
+	}
+
+	/**
+	 * Finds indexed import, export, and call references for a symbol name.
+	 * @param {string} symbolName
+	 */
+	findReferences(symbolName) {
+		return this._callGraph.findReferences(symbolName)
 	}
 
 	/**
