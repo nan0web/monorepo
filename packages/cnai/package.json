@@ -1,6 +1,6 @@
 {
   "name": "@nan0web/cnai",
-  "version": "3.10.0",
+  "version": "3.12.0",
   "description": "Unified AI Kernel for NaN0Web ecosystem - LLM provider abstraction",
   "type": "module",
   "bin": {

@@ -6,6 +6,8 @@
 - **Ітерації:** 3
 - **Фінальний гейт:** GREEN (`release:spec` 40/40, `test` 119/119, `test:stories` 33/33, `test:docs` 22/22, `build` OK, `lint` OK, `knip` OK)
 - **2026-12-21 (Фідбек Архітектора):** Переведено `McpServerApp.js` на `src/ports/system.js`, перекладено `AgentsDocument.test.js` повністю на англійську, замінено `saveDocument` на `new DB({ predefined })` + `await db.connect()`, додано контрактний тест для `#testing+` із тією ж роллю (`system`).
+- **2026-12-21 (Live Smoke Fix):** `cnai agents AGENTS.md` повертав порожній результат, бо `bootstrapApp` без `config.root` автоматично монтував `''` → `data/` замість `cwd`. Додано `root: cwd` у `packages/cnai/bin/nan0ai.js` — тепер `node ./packages/cnai/bin/nan0ai.js agents AGENTS.md` повертає `Loaded L2: AGENTS.md` з усіма правилами.
+- **2026-12-21 (Знахідка поза скоупом):** `pnpm exec release seal` падає в `apps/release.app/src/domain/app/ReleaseApp.js` через відсутній `apps/release.app/src/domain/TodoCommand.js` (`ERR_MODULE_NOT_FOUND`). Зафіксувати як окрему задачу для `apps/release.app`.
 
 ## Target Files
 - `[NEW]` `packages/cnai/releases/3/12/v3.12.0/user.md`

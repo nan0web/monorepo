@@ -41,5 +41,6 @@ const appName = invokedName === 'cnai' || invokedName === 'nan0ai' ? invokedName
 
 bootstrapApp(AiAppModel, {
 	db,
+	root: cwd,
 	appName,
 })
