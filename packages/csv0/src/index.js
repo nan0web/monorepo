@@ -2,6 +2,7 @@ import { CSV0Format } from './domain/CSV0Format.js'
 import { resolveFormat, FormatResolver, defaultResolver } from './domain/formats/index.js'
 
 export * from './csv.js'
+export * from './table.js'
 export * from './domain/Format.js'
 export * from './domain/CSV0Format.js'
 export * from './domain/FormatResolver.js'

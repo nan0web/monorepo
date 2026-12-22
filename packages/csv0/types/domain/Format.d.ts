@@ -1,19 +1,7 @@
 /**
  * Base Format Model for CSV0 typed columns.
  */
-export class Format {
-    /**
-     * Formats a JS value into a string representation for CSV cells.
-     * @param {any} value
-     * @returns {string}
-     */
-    stringify(value: any): string;
-    /**
-     * Parses a raw string from a CSV cell into native JS value.
-     * @param {string} text
-     * @returns {any}
-     */
-    parse(text: string): any;
+export class Format extends BaseFormat {
     /**
      * Validates a value according to format constraints.
      * @param {any} value
@@ -21,3 +9,4 @@ export class Format {
      */
     validate(value: any): boolean;
 }
+import { Format as BaseFormat } from '@nan0web/types';

@@ -103,12 +103,13 @@ export function parseCSVObjects(content, delimiter = ',', quote = '"', decode = 
  * Stringifies an array of objects into CSV (header from the first row keys).
  * A string input is returned as is.
  * @param {any} rows
- * @param {string} [delimiter]
- * @param {string} [quote]
- * @param {string} [eol]
+ * @param {string} [delimiter=',']
+ * @param {string} [quote='"']
+ * @param {string} [eol='\n']
+ * @param {boolean} [skipHeader=false]
  * @returns {string}
  */
-export function stringifyCSV(rows, delimiter = ',', quote = '"', eol = '\n') {
+export function stringifyCSV(rows, delimiter = ',', quote = '"', eol = '\n', skipHeader = false) {
 	if (typeof rows === 'string') return rows
 	const escapeCell = (/** @type {any} */ cell) => {
 		if (
@@ -121,7 +122,7 @@ export function stringifyCSV(rows, delimiter = ',', quote = '"', eol = '\n') {
 	}
 	if (!Array.isArray(rows) || rows.length === 0) return ''
 	const cols = Object.keys(rows[0] || {})
-	const csv = [cols.map(escapeCell).join(delimiter)]
+	const csv = skipHeader ? [] : [cols.map(escapeCell).join(delimiter)]
 	for (const row of rows) {
 		csv.push(cols.map((k) => escapeCell(row?.[k])).join(delimiter))
 	}

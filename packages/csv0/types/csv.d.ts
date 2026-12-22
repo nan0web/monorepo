@@ -42,9 +42,10 @@ export function parseCSVObjects(content: string, delimiter?: string, quote?: str
  * Stringifies an array of objects into CSV (header from the first row keys).
  * A string input is returned as is.
  * @param {any} rows
- * @param {string} [delimiter]
- * @param {string} [quote]
- * @param {string} [eol]
+ * @param {string} [delimiter=',']
+ * @param {string} [quote='"']
+ * @param {string} [eol='\n']
+ * @param {boolean} [skipHeader=false]
  * @returns {string}
  */
-export function stringifyCSV(rows: any, delimiter?: string, quote?: string, eol?: string): string;
+export function stringifyCSV(rows: any, delimiter?: string, quote?: string, eol?: string, skipHeader?: boolean): string;

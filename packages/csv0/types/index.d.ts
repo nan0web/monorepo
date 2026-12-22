@@ -43,6 +43,7 @@ export function stringifyCSV0(rows: Array<Record<string, any>>, options?: {
     commented?: boolean;
 }): string;
 export * from "./csv.js";
+export * from "./table.js";
 export * from "./domain/Format.js";
 export * from "./domain/CSV0Format.js";
 export * from "./domain/FormatResolver.js";
