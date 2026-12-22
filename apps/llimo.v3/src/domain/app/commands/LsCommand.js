@@ -5,6 +5,9 @@ import { Command } from './Command.js'
 
 export class LsCommand extends Command {
 	static alias = 'ls'
+	static help = 'List directory entries or match glob patterns'
+	static usage = '@ls <dir-or-glob>'
+	static example = '---boundary:@ls---\nsrc/**/*.js\n---boundary---'
 	static mightGroup = true
 	/**
 	 * @returns {AsyncGenerator<import('@nan0web/ui').Intent, import('@nan0web/ui').ResultIntent, any>}

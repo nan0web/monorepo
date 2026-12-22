@@ -20,7 +20,7 @@ describe('Strategy Domain Models', () => {
 	it('should list, add, and remove models in strategy queue via DB', async () => {
 		const db = new DB({
 			predefined: [
-				['.agent/strategy.json', {
+				['.agent/strategy', {
 					cascadeQueue: ['model1', 'model2'],
 					budgetLimitUsd: 1.5,
 					timeoutMs: 5000,
@@ -57,7 +57,7 @@ describe('Strategy Domain Models', () => {
 		assert.deepStrictEqual(addResult.data.queue, ['model1', 'model2', 'model3'])
 
 		// Verify saved back to DB
-		const updatedConfig = await db.fetch('.agent/strategy.json')
+		const updatedConfig = await db.fetch('.agent/strategy')
 		assert.deepStrictEqual(updatedConfig.cascadeQueue, ['model1', 'model2', 'model3'])
 
 		// 3. Remove
@@ -72,14 +72,14 @@ describe('Strategy Domain Models', () => {
 		assert.deepStrictEqual(removeResult.data.queue, ['model1', 'model3'])
 
 		// Verify saved back to DB
-		const finalConfig = await db.fetch('.agent/strategy.json')
+		const finalConfig = await db.fetch('.agent/strategy')
 		assert.deepStrictEqual(finalConfig.cascadeQueue, ['model1', 'model3'])
 	})
 
 	it('should route commands in StrategyApp container model', async () => {
 		const db = new DB({
 			predefined: [
-				['.agent/strategy.json', {
+				['.agent/strategy', {
 					cascadeQueue: ['model1', 'model2'],
 					budgetLimitUsd: 1.5,
 					timeoutMs: 5000,

@@ -26,6 +26,9 @@ export class StatsLogger {
 	 * @param {number} metrics.speed - tokens / sec
 	 * @param {number} metrics.taskDuration - seconds
 	 * @param {number} metrics.cost - USD
+	 * @param {number} [metrics.hallucinationRate] - Jaccard dissimilarity H_r (0..1)
+	 * @param {number} [metrics.missingCount] - Declared but missing targets count
+	 * @param {number} [metrics.unexpectedCount] - Emitted but undeclared targets count
 	 * @param {string} [customBase]
 	 * @returns {Promise<void>}
 	 */

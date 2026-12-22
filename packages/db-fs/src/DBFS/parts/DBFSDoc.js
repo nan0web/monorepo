@@ -162,7 +162,9 @@ export default class DBFSDoc extends DBFSPath {
 			return this.data.has(file) ? this.data.get(file) : defaultValue
 		}
 
-		if (DBFSDoc.BINARY_EXTNAMES.includes(normalizedExt)) {
+		const resolvedExt = ext || this.extname(path)
+		const effectiveExt = resolvedExt ? resolvedExt.toLowerCase() : normalizedExt
+		if (DBFSDoc.BINARY_EXTNAMES.includes(effectiveExt)) {
 			try {
 				return this.FS.readFileSync(path)
 			} catch (error) {
@@ -170,10 +172,10 @@ export default class DBFSDoc extends DBFSPath {
 			}
 		}
 
-		const loader = this.registry.resolveLoader(ext)
+		const loader = this.registry.resolveLoader(resolvedExt)
 		try {
 			const raw = this.FS.loadTXT(path, '', true)
-			const parsed = loader(/** @type {string} */ (raw), /** @type {string} */ (ext))
+			const parsed = loader(/** @type {string} */ (raw), /** @type {string} */ (resolvedExt))
 			this.data.set(file, parsed)
 			return parsed
 		} catch (error) {

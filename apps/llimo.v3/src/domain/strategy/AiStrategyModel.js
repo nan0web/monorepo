@@ -1,4 +1,7 @@
+import os from 'node:os'
+import fs from 'node:fs'
 import { ModelAsApp, show, result, ask } from '@nan0web/ui'
+import DBFS from '@nan0web/db-fs'
 
 /**
  * AiStrategyModel — Model-as-Schema representing cascade, budgeting, failover options, and timeouts for LLiMo execution.
@@ -11,13 +14,17 @@ import { ModelAsApp, show, result, ask } from '@nan0web/ui'
  * @property {string[]} fallbackCodes Error codes triggering next fallback in cascade.
  * @property {number} concurrencyLimit Max number of parallel subagents.
  * @property {string} cachingMode Cache resolution strategy.
+ * @property {number} maxHallucinationRate Max allowed Jaccard dissimilarity H_r for @validate.
+ * @property {number} hallucinationMaxRetries Correction retries on the same model before fallback.
+ * @property {string} hallucinationAction Policy when H_r exceeds threshold.
+ * @property {boolean} skipValidate Whether to skip @validate presence check.
  */
 export class AiStrategyModel extends ModelAsApp {
 	static alias = 'strategy'
 
 	static UI = {
 		title: 'AI Strategy Configuration',
-		loaded: 'Loaded strategy from .agent/strategy.json',
+		loaded: 'Loaded strategy from .agent/strategy',
 		loadedGlobal: 'No local strategy found, using global defaults as template',
 		saved: 'Strategy saved',
 		noChanges: 'No changes made',
@@ -30,7 +37,7 @@ export class AiStrategyModel extends ModelAsApp {
 		sourceLabel: 'Source: {$source}',
 		guideTitle: 'How to modify or extend strategy:',
 		guideCommands: '  CLI: llimo3 strategy add <model@provider> | remove <model@provider> | edit',
-		guideFile: '  File: .agent/strategy.json (fields: {$fields})',
+		guideFile: '  File: .agent/strategy (fields: {$fields})',
 	}
 
 	static cascadeQueue = {
@@ -88,6 +95,30 @@ export class AiStrategyModel extends ModelAsApp {
 		type: 'string'
 	}
 
+	static maxHallucinationRate = {
+		help: 'Max allowed Jaccard dissimilarity H_r threshold (0..1)',
+		default: 0.05,
+		type: 'number'
+	}
+
+	static hallucinationMaxRetries = {
+		help: 'Retries on the same model when H_r exceeds threshold',
+		default: 1,
+		type: 'number'
+	}
+
+	static hallucinationAction = {
+		help: 'Policy on H_r violation: retry_then_fallback | skip_to_next | abort',
+		default: 'retry_then_fallback',
+		type: 'string'
+	}
+
+	static skipValidate = {
+		help: 'Skip @validate presence check when true',
+		default: false,
+		type: 'boolean'
+	}
+
 	constructor(data = {}, options = {}) {
 		super(data, options)
 		this.cascadeQueue = data.cascadeQueue ? [...data.cascadeQueue] : [...AiStrategyModel.cascadeQueue.default]
@@ -98,21 +129,62 @@ export class AiStrategyModel extends ModelAsApp {
 		this.fallbackCodes = data.fallbackCodes ?? AiStrategyModel.fallbackCodes.default
 		this.concurrencyLimit = Number(data.concurrencyLimit ?? AiStrategyModel.concurrencyLimit.default)
 		this.cachingMode = data.cachingMode ?? AiStrategyModel.cachingMode.default
+		this.maxHallucinationRate = Number(data.maxHallucinationRate ?? AiStrategyModel.maxHallucinationRate.default)
+		this.hallucinationMaxRetries = Number(data.hallucinationMaxRetries ?? AiStrategyModel.hallucinationMaxRetries.default)
+		this.hallucinationAction = data.hallucinationAction ?? AiStrategyModel.hallucinationAction.default
+		this.skipValidate = Boolean(data.skipValidate ?? AiStrategyModel.skipValidate.default)
 	}
 
 	/**
-	 * Load strategy and resolve its origin metadata.
+	 * Resolves display source path for a loaded strategy using db.location() and realpath.
+	 * @param {any} targetDb
+	 * @param {string} relPath
+	 * @returns {string}
+	 */
+	static resolveSourcePath(targetDb, relPath) {
+		if (!targetDb || typeof targetDb.location !== 'function') return relPath
+		const loc = targetDb.location(relPath)
+		try {
+			return fs.realpathSync(loc)
+		} catch {
+			return loc || relPath
+		}
+	}
+
+	/**
+	 * Load strategy via cascade: createRootUp('.agent/strategy') -> ~/.agent/strategy -> defaults.
 	 * @param {any} db
 	 * @returns {Promise<{ strategy: AiStrategyModel, source: string, isLocal: boolean }>}
 	 */
 	static async loadWithSource(db) {
-		const relPath = '.agent/strategy.json'
-		try {
-			const raw = await db.fetch(relPath)
-			if (raw && typeof raw === 'object') {
-				return { strategy: new AiStrategyModel(raw), source: relPath, isLocal: true }
+		const relPath = '.agent/strategy'
+		const candidates = []
+		if (db) {
+			if (typeof db.createRootUp === 'function') {
+				try {
+					const startDir = typeof db.location === 'function' ? db.location('') : db.cwd
+					const upDb = await db.createRootUp(relPath, startDir)
+					if (upDb && upDb.cwd) {
+						candidates.push({ db: new DBFS({ cwd: upDb.cwd, root: '' }), isLocal: true })
+					}
+					if (upDb) candidates.push({ db: upDb, isLocal: true })
+				} catch {}
 			}
-		} catch {}
+			candidates.push({ db, isLocal: true })
+		}
+		if (process.env.NODE_ENV !== 'test') {
+			candidates.push({ db: new DBFS({ root: os.homedir() }), isLocal: false })
+		}
+
+		for (const candidate of candidates) {
+			try {
+				const raw = await candidate.db.fetch(relPath)
+				if (raw && typeof raw === 'object') {
+					const source = AiStrategyModel.resolveSourcePath(candidate.db, relPath)
+					return { strategy: new AiStrategyModel(raw), source, isLocal: candidate.isLocal }
+				}
+			} catch {}
+		}
 		return { strategy: new AiStrategyModel(), source: 'defaults', isLocal: false }
 	}
 
@@ -132,7 +204,7 @@ export class AiStrategyModel extends ModelAsApp {
 	 * @returns {Promise<void>}
 	 */
 	async saveToDb(db) {
-		await db.set('.agent/strategy.json', this.toPayload())
+		await db.set('.agent/strategy', this.toPayload())
 	}
 
 	/**
@@ -148,7 +220,11 @@ export class AiStrategyModel extends ModelAsApp {
 			retryCount: this.retryCount,
 			fallbackCodes: this.fallbackCodes,
 			concurrencyLimit: this.concurrencyLimit,
-			cachingMode: this.cachingMode
+			cachingMode: this.cachingMode,
+			maxHallucinationRate: this.maxHallucinationRate,
+			hallucinationMaxRetries: this.hallucinationMaxRetries,
+			hallucinationAction: this.hallucinationAction,
+			skipValidate: this.skipValidate,
 		}
 	}
 }

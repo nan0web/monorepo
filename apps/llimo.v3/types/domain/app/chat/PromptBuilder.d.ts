@@ -3,7 +3,16 @@
  */
 export class PromptBuilder {
     /**
-     * @param {{ db?: any, t?: Function, pipelinePhase?: string, pipelineWorkflows?: string[], workspaceRoot?: string }} [options]
+     * Builds compact command index strings for <!--TOOLS_LIST--> and <!--TOOLS_MD-->.
+     * @param {Array<any>} [commands]
+     * @returns {{ toolsList: string, toolsMd: string }}
+     */
+    static buildToolsIndex(commands?: Array<any>): {
+        toolsList: string;
+        toolsMd: string;
+    };
+    /**
+     * @param {{ db?: any, t?: Function, pipelinePhase?: string, pipelineWorkflows?: string[], workspaceRoot?: string, commands?: Array<any> }} [options]
      */
     constructor(options?: {
         db?: any;
@@ -11,12 +20,14 @@ export class PromptBuilder {
         pipelinePhase?: string;
         pipelineWorkflows?: string[];
         workspaceRoot?: string;
+        commands?: Array<any>;
     });
     db: any;
     t: Function;
     pipelinePhase: string | undefined;
     pipelineWorkflows: string[] | undefined;
     workspaceRoot: string | undefined;
+    commands: any[];
     _platformRegistry: {
         workflows: {};
         inspectors: {};

@@ -1,41 +1,65 @@
 import { show, ask } from '@nan0web/ui'
-import { applyBoundaries } from '@nan0web/ai'
+import { applyBoundaries } from '@nan0web/cnai'
 import { BoundaryProtocol } from '../../co/BoundaryProtocol.js'
 
+const SEARCH_REPLACE_RE =
+	/<<<<<<< SEARCH\r?\n([\s\S]*?)\r?\n=======\r?\n([\s\S]*?)\r?\n>>>>>>> REPLACE/g
+
 /**
- * Simple diff patch applicator supporting basic unified diff or +/- line changes.
+ * Counts exact non-overlapping occurrences of needle in haystack.
+ * @param {string} haystack
+ * @param {string} needle
+ * @returns {number}
+ */
+function countOccurrences(haystack, needle) {
+	if (!needle) return 0
+	let count = 0
+	let pos = 0
+	while ((pos = haystack.indexOf(needle, pos)) !== -1) {
+		count++
+		pos += needle.length
+	}
+	return count
+}
+
+/**
+ * Applies strict SEARCH/REPLACE blocks to original content.
+ * Throws if any SEARCH block matches 0 times or more than 1 time.
+ * @param {string} original
+ * @param {string} content
+ * @returns {string}
+ */
+export function applySearchReplace(original, content) {
+	const matches = [...String(content).matchAll(SEARCH_REPLACE_RE)]
+	if (matches.length === 0) return content
+
+	let updated = String(original).replace(/\r\n/g, '\n')
+	for (const match of matches) {
+		const search = match[1].replace(/\r\n/g, '\n')
+		const replace = match[2].replace(/\r\n/g, '\n')
+		const count = countOccurrences(updated, search)
+		if (count === 0) {
+			throw new Error('SEARCH block not found')
+		}
+		if (count > 1) {
+			throw new Error(`ambiguous match: found ${count} times`)
+		}
+		updated = updated.replace(search, () => replace)
+	}
+	return updated
+}
+
+/**
+ * Applies partial SEARCH/REPLACE edits or returns full replacement content.
  * @param {string} original
  * @param {string} patchText
  * @returns {string}
  */
 export function applyPatch(original, patchText) {
-	const originalLines = original.split(/\r?\n/)
-	const patchLines = patchText.split(/\r?\n/)
-	if (!patchLines.some((line) => line.startsWith('+') || line.startsWith('-'))) {
-		return patchText
+	if (String(patchText).includes('<<<<<<< SEARCH')) {
+		return applySearchReplace(original, patchText)
 	}
-
-	const resultLines = []
-	let origIdx = 0
-	for (const patchLine of patchLines) {
-		if (patchLine.startsWith('@@')) continue
-		if (patchLine.startsWith('-')) {
-			const toRemove = patchLine.slice(1)
-			if (originalLines[origIdx]?.trim() === toRemove.trim()) origIdx++
-		} else if (patchLine.startsWith('+')) {
-			resultLines.push(patchLine.slice(1))
-		} else {
-			const content = patchLine.startsWith(' ') ? patchLine.slice(1) : patchLine
-			if (originalLines[origIdx]?.trim() === content.trim()) {
-				resultLines.push(originalLines[origIdx])
-				origIdx++
-			} else {
-				resultLines.push(content)
-			}
-		}
-	}
-	while (origIdx < originalLines.length) resultLines.push(originalLines[origIdx++])
-	return resultLines.join('\n')
+	return patchText
 }
 
 /**

@@ -1,32 +1,5 @@
 import { AgentsDocument } from '@nan0web/cnai'
 
-const ARCH_HEADER_TEMPLATE = (phase) => `
-
-## CRITICAL REQUIREMENT: NAN•WEB SOVEREIGN ARCHITECTURE
-You are scaffolding or working in a NaN•Web workspace. You MUST strictly adhere to the OLMUI (One Logic - Many UIs) and Model-as-Schema architectural standards:
-
-### CURRENT DEVELOPMENT PHASE: ${phase.toUpperCase()}
-Based on the current files in the directory, you are in Phase: ${phase}.
-You MUST focus exclusively on this phase and only create/modify the files allowed for this phase:
-- PHASE 1-SEED: You are ONLY allowed to create 'data/_/langs.nan0' and 'releases/1/0/v1.0.0/release.md' (the seed/spec). DO NOT write any domain model files, UI scripts, or tests!
-- PHASE 2-MODEL: You are ONLY allowed to write the domain model class under 'src/domain/' extending 'ModelAsApp' (from '@nan0web/ui-cli' or '@nan0web/types'). No tests or UI scripts!
-- PHASE 3-CONTRACT: You are ONLY allowed to write unit tests for the domain model under 'src/domain/' or 'releases/1/0/v1.0.0/domain.spec.js'.
-- PHASE 4-ADAPTER: You are allowed to write UI adapters or views. Never write ad-hoc CLI/UI scripts with process.exit!
-
-1. Strict Layout Structure:
-   - data/ (or play/data/): Source of truth for translations and settings (.yaml files). User messages or keys MUST go to data/uk/_/t.yaml or data/en/_/t.yaml. NEVER hardcode strings!
-   - src/domain/: Business logic and Model-as-Schema classes (e.g. src/domain/CalculatorModel.js). Pure JavaScript only! No CLI imports, no process.exit, no DOM/UI, no console output!
-   - src/ui/: UI/CLI views (e.g. src/ui/cli/index.js) that instantiate domain models and render results.
-2. Model-as-Schema:
-   - All domain models must be JavaScript classes defining 'static field = { help, default }' metadata.
-3. Late-Bound i18n:
-   - Use late-bound i18n function t() for all user outputs.
-4. Total UI Blindness:
-   - The domain model must have zero awareness of the UI layout.
-
-Ensure all generated files follow this architecture strictly. Do not generate a simple flat Node.js structure unless it matches this directory layout!
-`
-
 function isTestRuntime() {
 	return (
 		typeof globalThis.it === 'function' ||
@@ -40,7 +13,7 @@ function isTestRuntime() {
  */
 export class PromptBuilder {
 	/**
-	 * @param {{ db?: any, t?: Function, pipelinePhase?: string, pipelineWorkflows?: string[], workspaceRoot?: string }} [options]
+	 * @param {{ db?: any, t?: Function, pipelinePhase?: string, pipelineWorkflows?: string[], workspaceRoot?: string, commands?: Array<any> }} [options]
 	 */
 	constructor(options = {}) {
 		this.db = options.db || null
@@ -48,7 +21,29 @@ export class PromptBuilder {
 		this.pipelinePhase = options.pipelinePhase
 		this.pipelineWorkflows = options.pipelineWorkflows
 		this.workspaceRoot = options.workspaceRoot
+		this.commands = Array.isArray(options.commands) ? options.commands : []
 		this._platformRegistry = null
+	}
+
+	/**
+	 * Builds compact command index strings for <!--TOOLS_LIST--> and <!--TOOLS_MD-->.
+	 * @param {Array<any>} [commands]
+	 * @returns {{ toolsList: string, toolsMd: string }}
+	 */
+	static buildToolsIndex(commands = []) {
+		const list = []
+		const lines = []
+		for (const Cmd of commands) {
+			if (!Cmd?.alias) continue
+			list.push(`@${Cmd.alias}`)
+			const usage = Cmd.usage || `@${Cmd.alias}`
+			const help = Cmd.help || ''
+			lines.push(help ? `- \`${usage}\` — ${help}` : `- \`${usage}\``)
+		}
+		return {
+			toolsList: list.join(', '),
+			toolsMd: lines.join('\n'),
+		}
 	}
 
 	/**
@@ -177,7 +172,11 @@ export class PromptBuilder {
 		} catch {}
 
 		const index = entries.size > 0 ? Array.from(entries).map((n) => `- ${n}`).join('\n') : ''
-		let prompt = systemMd.replace('<!--WORKFLOWS_INDEX-->', index)
+		const { toolsList, toolsMd } = PromptBuilder.buildToolsIndex(this.commands)
+		let prompt = systemMd
+			.replace('<!--WORKFLOWS_INDEX-->', index)
+			.replace('<!--TOOLS_LIST-->', toolsList)
+			.replace('<!--TOOLS_MD-->', toolsMd)
 
 		const wfList = Array.isArray(ctx.workflow)
 			? [...ctx.workflow]
@@ -209,9 +208,6 @@ export class PromptBuilder {
 		}
 		if (loadedWorkflows.length > 0) {
 			prompt += '\n\n## Specific Workflows\n' + loadedWorkflows.join('\n\n')
-		}
-		if (isNan0Web || isScaffoldRequest) {
-			prompt = ARCH_HEADER_TEMPLATE(currentPhase) + prompt
 		}
 		return prompt
 	}

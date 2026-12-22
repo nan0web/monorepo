@@ -1,5 +1,8 @@
 export class Command {
 	static alias = ''
+	static help = ''
+	static usage = ''
+	static example = ''
 	static mightGroup = false
 
 	/**

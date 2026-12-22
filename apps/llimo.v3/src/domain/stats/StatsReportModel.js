@@ -10,8 +10,8 @@ export class StatsReportModel extends ModelAsApp {
 	static UI = {
 		title: 'AI Usage & Efficiency Statistics',
 		noData: 'No metrics found in stats.jsonl',
-		header: 'Model ID | Provider | Calls | Tot.Tokens | Avg.Speed (t/s) | Tot.Cost ($) | Efficiency (Cost/Speed)',
-		separator: '---|---|---|---|---|---|---',
+		header: 'Model ID | Provider | Calls | Tot.Tokens | Avg.Speed (t/s) | Avg.H_r | Tot.Cost ($) | Efficiency (Cost/Speed)',
+		separator: '---|---|---|---|---|---|---|---',
 	}
 
 	constructor(data = {}, options = {}) {
@@ -39,6 +39,8 @@ export class StatsReportModel extends ModelAsApp {
 				totalTokens: 0,
 				speedSum: 0,
 				speedCount: 0,
+				hrSum: 0,
+				hrCount: 0,
 				costSum: 0,
 			}
 
@@ -47,6 +49,10 @@ export class StatsReportModel extends ModelAsApp {
 			if (record.speed) {
 				agg.speedSum += record.speed
 				agg.speedCount++
+			}
+			if (typeof record.hallucinationRate === 'number') {
+				agg.hrSum += record.hallucinationRate
+				agg.hrCount++
 			}
 			agg.costSum += record.cost || 0
 
@@ -60,14 +66,16 @@ export class StatsReportModel extends ModelAsApp {
 		const reportRows = []
 		for (const [key, agg] of aggregation.entries()) {
 			const avgSpeed = agg.speedCount > 0 ? agg.speedSum / agg.speedCount : 0
+			const avgHr = agg.hrCount > 0 ? agg.hrSum / agg.hrCount : 0
 			const efficiency = avgSpeed > 0 ? agg.costSum / avgSpeed : 0
 
-			yield show(`${agg.modelId} | ${agg.provider} | ${agg.calls} | ${agg.totalTokens} | ${avgSpeed.toFixed(2)} | $${agg.costSum.toFixed(4)} | ${efficiency.toFixed(6)}`)
+			yield show(`${agg.modelId} | ${agg.provider} | ${agg.calls} | ${agg.totalTokens} | ${avgSpeed.toFixed(2)} | ${(avgHr * 100).toFixed(1)}% | $${agg.costSum.toFixed(4)} | ${efficiency.toFixed(6)}`)
 			reportRows.push({
 				model: key,
 				calls: agg.calls,
 				totalTokens: agg.totalTokens,
 				avgSpeed,
+				avgHallucinationRate: avgHr,
 				cost: agg.costSum,
 				efficiency
 			})

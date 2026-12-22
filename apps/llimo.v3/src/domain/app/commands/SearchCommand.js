@@ -3,6 +3,9 @@ import { Command } from './Command.js'
 
 export class SearchCommand extends Command {
 	static alias = 'search'
+	static help = 'Search project files via RAG or text match'
+	static usage = '@search <query>'
+	static example = '---boundary:@search---\nAiStrategyModel\n---boundary---'
 	/**
 	 * @returns {AsyncGenerator<import('@nan0web/ui').Intent, import('@nan0web/ui').ResultIntent, any>}
 	 */

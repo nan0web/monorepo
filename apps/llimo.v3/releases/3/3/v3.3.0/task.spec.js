@@ -291,14 +291,14 @@ describe('v3.3.0 Contract: Phase 4 — StrategyListModel --verbose', () => {
 		const messages = events.filter((e) => e.type === 'show').map((e) => String(e.message))
 		const res = events.find((e) => e.type === 'result')
 
-		assert.ok(messages.some((m) => m.includes(AiStrategyModel.UI.loaded) || m.includes('.agent/strategy.json')))
+		assert.ok(messages.some((m) => m.includes(AiStrategyModel.UI.loaded) || m.includes('.agent/strategy')))
 		assert.ok(messages.some((m) => m.includes('strategy add')))
 		assert.ok(
 			messages.some((m) => m.includes('cascadeQueue')),
 			`Expected guide fields in messages: ${JSON.stringify(messages)}`
 		)
 		assert.equal(res.data.isLocal, true)
-		assert.equal(res.data.source, '.agent/strategy.json')
+		assert.ok(res.data.source.includes('.agent/strategy'))
 	})
 
 	it('reports global defaults when no local .agent/strategy.json exists and --verbose is true', async () => {

@@ -1216,9 +1216,10 @@ export default class DBBase {
 	 */
 	async createRootUp(markerName, targetDir = this.cwd) {
 		const target = this.absolute(targetDir)
-		const exts = markerName.includes('.')
+		const baseName = String(markerName).split('/').pop() || ''
+		const exts = baseName.includes('.')
 			? ['']
-			: /** @type {typeof DBBase} */ (this.constructor).DATA_EXTNAMES || ['.nan0', '.json']
+			: /** @type {typeof DBBase} */ (this.constructor).DATA_EXTNAMES || ['.nan0', '.json', '.yaml', '.yml']
 
 		let current = target
 		let foundDir = null

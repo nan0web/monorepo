@@ -1,5 +1,8 @@
 export class Command {
     static alias: string;
+    static help: string;
+    static usage: string;
+    static example: string;
     static mightGroup: boolean;
     /**
      * @param {import("../ChatSessionModel.js").ChatSessionModel} chat

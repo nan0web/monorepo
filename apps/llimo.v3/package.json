@@ -1,6 +1,6 @@
 {
   "name": "@nan0web/llimo.v3",
-  "version": "3.1.1",
+  "version": "3.4.0",
   "description": "llimo.v3: Advanced OLMUI LLM Agent & Session Orchestrator",
   "engines": {
     "node": ">=25"
@@ -26,6 +26,7 @@
     "clean:modules": "rm -rf node_modules/",
     "test": "node --test --test-timeout=3333 'src/**/*.test.js'",
     "test:stories": "node --test --test-timeout=5000 'test/stories.test.js'",
+    "release:spec": "node --test --test-timeout=5000 'releases/**/*.spec.js'",
     "test:all": "npm run test && npm run test:stories && npm run build",
     "inspect": "nan0inspect domain"
   },

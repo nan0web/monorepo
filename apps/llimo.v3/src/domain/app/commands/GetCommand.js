@@ -3,6 +3,9 @@ import { Command } from './Command.js'
 
 export class GetCommand extends Command {
 	static alias = 'get'
+	static help = 'Read contents of file(s) or DB path(s)'
+	static usage = '@get <path-or-glob>'
+	static example = '---boundary:@get---\nsrc/index.js\n---boundary---'
 	/**
 	 * @returns {AsyncGenerator<import('@nan0web/ui').Intent, import('@nan0web/ui').ResultIntent, any>}
 	 */

@@ -82,7 +82,7 @@ describe('Pipeline Stories', () => {
 					// First response contains syntax error
 					return {
 						textStream: (async function* () {
-							yield '---boundary:src/domain/CalcModel.js---\nconst x = 1;\n---boundary---\n'
+							yield '---boundary:src/domain/CalcModel.js---\nconst x = 1;\n---boundary---\n---boundary:@validate---\nsrc/domain/CalcModel.js\n---boundary---\n'
 						})(),
 						usage: Promise.resolve({ promptTokens: 10, completionTokens: 20 })
 					}
@@ -90,7 +90,7 @@ describe('Pipeline Stories', () => {
 					// Second response corrects it after receiving test failure
 					return {
 						textStream: (async function* () {
-							yield '---boundary:src/domain/CalcModel.js---\nconst x = 2;\n---boundary---\n'
+							yield '---boundary:src/domain/CalcModel.js---\nconst x = 2;\n---boundary---\n---boundary:@validate---\nsrc/domain/CalcModel.js\n---boundary---\n'
 						})(),
 						usage: Promise.resolve({ promptTokens: 10, completionTokens: 20 })
 					}

@@ -184,7 +184,23 @@ export default class DBFSPath extends DBFSBase {
 			return p
 		})
 
-		return this.FS.resolve(...parts)
+		const resolved = this.FS.resolve(...parts)
+		if (path.extname(resolved) === '' && !fs.existsSync(resolved)) {
+			const exts = /** @type {any} */ (this.constructor).DATA_EXTNAMES || [
+				'.nan0',
+				'.json',
+				'.yaml',
+				'.yml',
+			]
+			for (const rawExt of exts) {
+				const ext = rawExt.startsWith('.') ? rawExt : `.${rawExt}`
+				const candidate = `${resolved}${ext}`
+				if (fs.existsSync(candidate)) {
+					return candidate
+				}
+			}
+		}
+		return resolved
 	}
 
 	/**

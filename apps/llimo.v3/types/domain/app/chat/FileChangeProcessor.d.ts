@@ -1,5 +1,13 @@
 /**
- * Simple diff patch applicator supporting basic unified diff or +/- line changes.
+ * Applies strict SEARCH/REPLACE blocks to original content.
+ * Throws if any SEARCH block matches 0 times or more than 1 time.
+ * @param {string} original
+ * @param {string} content
+ * @returns {string}
+ */
+export function applySearchReplace(original: string, content: string): string;
+/**
+ * Applies partial SEARCH/REPLACE edits or returns full replacement content.
  * @param {string} original
  * @param {string} patchText
  * @returns {string}

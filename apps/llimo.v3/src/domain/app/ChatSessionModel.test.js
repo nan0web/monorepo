@@ -60,7 +60,7 @@ describe('ChatSessionModel Cascade & Boundary Execution', () => {
 		const localDb = new DB({
 			predefined: [
 				[
-					'.agent/strategy.json',
+					'.agent/strategy',
 					{
 						cascadeQueue: ['failing-model', 'working-model'],
 						budgetLimitUsd: 1.5,
@@ -70,6 +70,8 @@ describe('ChatSessionModel Cascade & Boundary Execution', () => {
 						fallbackCodes: ['500'],
 						concurrencyLimit: 1,
 						cachingMode: 'none',
+						skipValidate: true,
+						skipValidate: true,
 					},
 				],
 			],
@@ -384,7 +386,7 @@ describe('ChatSessionModel Cascade & Boundary Execution', () => {
 			async streamText() {
 				return {
 					textStream: (async function* () {
-						yield '---boundary:src/a.txt---\nhello\n---boundary---'
+						yield '---boundary:src/a.txt---\nhello\n---boundary---\n---boundary:@validate---\nsrc/a.txt\n---boundary---'
 					})(),
 					usage: Promise.resolve({ promptTokens: 10, completionTokens: 10 }),
 				}
@@ -460,7 +462,7 @@ describe('ChatSessionModel Cascade & Boundary Execution', () => {
 			async streamText() {
 				return {
 					textStream: (async function* () {
-						yield '---boundary:@validate---\nsome/file.js\n---boundary---\n'
+						yield '---boundary:@validate---\n@bash\n---boundary---\n'
 						yield '---boundary:@bash---\npnpm test\n---boundary---'
 					})(),
 					usage: Promise.resolve({ promptTokens: 10, completionTokens: 10 }),
@@ -709,9 +711,10 @@ describe('ChatSessionModel Cascade & Boundary Execution', () => {
 			cwd: tempStatsDir,
 			predefined: [
 				[
-					'.agent/strategy.json',
+					'.agent/strategy',
 					{
 						cascadeQueue: ['working-model'],
+						skipValidate: true,
 						budgetLimitUsd: 1.5,
 						timeoutMs: 5000,
 						failoverLimit: 2,
@@ -719,6 +722,7 @@ describe('ChatSessionModel Cascade & Boundary Execution', () => {
 						fallbackCodes: ['500'],
 						concurrencyLimit: 1,
 						cachingMode: 'none',
+						skipValidate: true,
 					},
 				],
 			],
@@ -775,9 +779,10 @@ describe('ChatSessionModel Cascade & Boundary Execution', () => {
 			cwd: tempStatsDir,
 			predefined: [
 				[
-					'.agent/strategy.json',
+					'.agent/strategy',
 					{
 						cascadeQueue: ['working-model'],
+						skipValidate: true,
 						budgetLimitUsd: 1.5,
 						timeoutMs: 5000,
 						failoverLimit: 2,
@@ -785,6 +790,7 @@ describe('ChatSessionModel Cascade & Boundary Execution', () => {
 						fallbackCodes: ['500'],
 						concurrencyLimit: 1,
 						cachingMode: 'none',
+						skipValidate: true,
 					},
 				],
 			],
@@ -812,7 +818,7 @@ describe('ChatSessionModel Cascade & Boundary Execution', () => {
 			async streamText(modelInfo, messages) {
 				return {
 					textStream: (async function* () {
-						yield '---boundary:src/file.txt---\nline 1\n-line 2\n-line 3\n+patched line 2\n+patched line 3\nline 4\nline 5\n---boundary---\n'
+						yield '---boundary:src/file.txt---\n<<<<<<< SEARCH\nline 2\nline 3\n=======\npatched line 2\npatched line 3\n>>>>>>> REPLACE\n---boundary---\n'
 					})(),
 					usage: Promise.resolve({ promptTokens: 5, completionTokens: 5 }),
 				}
@@ -877,9 +883,10 @@ describe('ChatSessionModel Cascade & Boundary Execution', () => {
 		const localDb = new DB({
 			predefined: [
 				[
-					'.agent/strategy.json',
+					'.agent/strategy',
 					{
 						cascadeQueue: ['working-model'],
+						skipValidate: true,
 					},
 				],
 			],
@@ -945,7 +952,7 @@ describe('ChatSessionModel Cascade & Boundary Execution', () => {
 		const localDb = new DB({
 			predefined: [
 				[
-					'.agent/strategy.json',
+					'.agent/strategy',
 					{
 						cascadeQueue: ['small-context-model', 'working-model'],
 						budgetLimitUsd: 1.5,
@@ -955,6 +962,7 @@ describe('ChatSessionModel Cascade & Boundary Execution', () => {
 						fallbackCodes: ['500'],
 						concurrencyLimit: 1,
 						cachingMode: 'none',
+						skipValidate: true,
 					},
 				],
 			],
@@ -1116,7 +1124,7 @@ ok 3 - another successful test
 		const localDb = new DB({
 			predefined: [
 				[
-					'.agent/strategy.json',
+					'.agent/strategy',
 					{
 						cascadeQueue: ['test-model'],
 						budgetLimitUsd: 1.5,
@@ -1126,6 +1134,7 @@ ok 3 - another successful test
 						fallbackCodes: ['500'],
 						concurrencyLimit: 1,
 						cachingMode: 'none',
+						skipValidate: true,
 					},
 				],
 			],
@@ -1194,8 +1203,8 @@ ok 3 - another successful test
 		const localDb = new DB({
 			predefined: [
 				[
-					'.agent/strategy.json',
-					{ cascadeQueue: ['guard-model'] },
+					'.agent/strategy',
+					{ cascadeQueue: ['guard-model'], skipValidate: true },
 				],
 			],
 		})

@@ -5,7 +5,15 @@ import DBFS from '@nan0web/db-fs'
 import { AiModelAsApp } from './AiModelAsApp.js'
 import { AiStrategyModel } from '../strategy/AiStrategyModel.js'
 import { StrictBoundaryInterpreter } from '../../utils/StrictBoundaryInterpreter.js'
-import { Command, GetCommand, LsCommand, SearchCommand, WorkflowCommand } from './commands/index.js'
+import {
+	Command,
+	GetCommand,
+	LsCommand,
+	SearchCommand,
+	WorkflowCommand,
+	ValidateCommand,
+	HelpCommand,
+} from './commands/index.js'
 import { PromptBuilder } from './chat/PromptBuilder.js'
 import { InputPacker } from './chat/InputPacker.js'
 import { TestRunner } from './chat/TestRunner.js'
@@ -17,7 +25,7 @@ import { processInput, processRequests, loadSessionHistory, logTrace } from './c
  */
 export class ChatSessionModel extends AiModelAsApp {
 	static alias = 'chat'
-	static commands = [GetCommand, LsCommand, SearchCommand, WorkflowCommand]
+	static commands = [GetCommand, LsCommand, SearchCommand, WorkflowCommand, ValidateCommand, HelpCommand]
 
 	static UI = {
 		welcome: 'LLiMo Chat Session: {id} ({date})',
@@ -111,7 +119,7 @@ export class ChatSessionModel extends AiModelAsApp {
 		this._previousFailCount = Infinity
 		this._degradationCount = 0
 		this._tddAttempts = 0
-		this._promptBuilder = new PromptBuilder(this._)
+		this._promptBuilder = new PromptBuilder({ ...this._, commands: ChatSessionModel.commands })
 		this._inputPacker = new InputPacker({ db: this._.db, os: this._.os, positionals: this._positionals, injectedFiles: this.injectedFiles })
 		this._testRunner = new TestRunner({ db: this._.db, os: this._.os, positionals: this._positionals })
 	}

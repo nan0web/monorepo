@@ -3,6 +3,9 @@ import { Command } from './Command.js'
 
 export class WorkflowCommand extends Command {
 	static alias = 'workflow'
+	static help = 'Load workflow instructions into system context'
+	static usage = '@workflow <name.md>'
+	static example = '---boundary:@workflow---\ncode-style.md\n---boundary---'
 	/**
 	 * @returns {AsyncGenerator<import('@nan0web/ui').Intent, import('@nan0web/ui').ResultIntent, any>}
 	 */

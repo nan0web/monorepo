@@ -2,6 +2,7 @@ import { show, ask, result, progress } from '@nan0web/ui'
 import { AiStrategyModel } from '../../strategy/AiStrategyModel.js'
 import { StrictBoundaryInterpreter } from '../../../utils/StrictBoundaryInterpreter.js'
 import { StatsLogger } from '../../../utils/StatsLogger.js'
+import { evaluateValidation, buildValidationCorrectionPrompt } from '../commands/ValidateCommand.js'
 
 /**
  * Resolves model info via `ai.findModel()`, parsing `<modelId>@<provider>` before falling back to openrouter.
@@ -47,9 +48,8 @@ export async function loadSessionHistory(sessionDb) {
  */
 export async function logTrace(currentDb, event) {
 	if (!currentDb) return
-	const line = JSON.stringify({ ts: new Date().toISOString(), ...event }) + '\n'
 	try {
-		await currentDb.writeDocument('session_trace.jsonl', line)
+		await currentDb.writeDocument('session_trace.jsonl', JSON.stringify({ ts: new Date().toISOString(), ...event }) + '\n')
 	} catch {}
 }
 
@@ -61,14 +61,33 @@ function formatProviderError(err) {
 	if (responseBody) errMsg += `\nResponse Body: ${responseBody}`
 	if (err.cause) errMsg += `\nCause: ${err.cause.message || String(err.cause)}`
 	const msg = errMsg.toLowerCase()
-	const isRateLimit =
-		statusCode === 429 ||
-		msg.includes('429') ||
-		msg.includes('too many') ||
-		msg.includes('traffic') ||
-		msg.includes('limit exceeded') ||
-		msg.includes('rate limit')
+	const isRateLimit = statusCode === 429 || /429|too many|traffic|limit exceeded|rate limit/.test(msg)
 	return isRateLimit ? 'Rate limit exceeded (HTTP 429). Switching to fallback model...' : errMsg
+}
+
+async function computeAndLogUsage(session, modelInfo, messages, tempAnswer, elapsed, stream, validation) {
+	const rawUsage = (await stream.usage) || { promptTokens: 0, completionTokens: 0 }
+	const usage = {
+		promptTokens: typeof rawUsage.promptTokens === 'number' && !Number.isNaN(rawUsage.promptTokens)
+			? rawUsage.promptTokens : Math.ceil(JSON.stringify(messages).length / 4),
+		completionTokens: typeof rawUsage.completionTokens === 'number' && !Number.isNaN(rawUsage.completionTokens)
+			? rawUsage.completionTokens : Math.ceil(tempAnswer.length / 4),
+	}
+	const speed = elapsed > 0 ? (usage.promptTokens + usage.completionTokens) / elapsed : 0
+	const cost = typeof modelInfo.pricing?.calc === 'function'
+		? modelInfo.pricing.calc({ inputTokens: usage.promptTokens, outputTokens: usage.completionTokens }) : 0
+	const vFields = {
+		hallucinationRate: validation.hallucinationRate,
+		missingCount: validation.missing.length,
+		unexpectedCount: validation.unexpected.length,
+	}
+	await StatsLogger.log({
+		modelId: modelInfo.id, provider: modelInfo.provider,
+		inputTokens: usage.promptTokens, outputTokens: usage.completionTokens,
+		speed: Number(speed.toFixed(2)), taskDuration: Number(elapsed.toFixed(2)), cost, ...vFields,
+	}, session.statsBaseDir)
+	await session.logTrace({ type: 'llm_call', model: modelInfo.id, provider: modelInfo.provider, usage, duration: elapsed, cost, ...vFields })
+	return { usage, cost }
 }
 
 /**
@@ -86,7 +105,7 @@ export async function* processInput(session, ctx, UI, inputSchema) {
 
 	if (!session.input) {
 		const res = yield ask('input', inputSchema)
-		if (res.cancelled || !res.value) return false
+		if (!res || res.cancelled || !res.value) return false
 		session.input = res.value
 		ctx.agentIterations = 0
 		session._tddAttempts = 0
@@ -117,97 +136,77 @@ export async function* processInput(session, ctx, UI, inputSchema) {
 	if (ai?.refreshModels && !ai._modelsRefreshed) { ai._modelsRefreshed = true; try { await ai.refreshModels() } catch {} }
 
 	for (const currentModelId of queue) {
-		try {
-			const modelInfo = resolveModelInfo(ai, currentModelId)
-			const systemPrompt = await session.buildSystemPrompt()
-			const messages = [
-				{
-					role: 'system',
-					content:
-						systemPrompt ||
-						'You are an autonomous AI coding assistant. Respond ONLY in strict boundary format: ---boundary:filename--- contents ---boundary---',
-				},
-				...ctx.extraSystemMessages,
-				...ctx.messages,
-			]
-
-			const totalChars = messages.reduce((acc, m) => acc + (m.content || '').length, 0)
-			const estimatedTokens = Math.ceil(totalChars / 3)
-			const contextLimit = modelInfo.context_length || 65000
-			if (estimatedTokens > contextLimit) {
-				yield show(t(UI.skipping_model_context_overflow, { modelId: currentModelId, estimatedTokens, contextLimit }), 'warn')
-				continue
-			}
-
-			const promptBytes = messages.reduce((acc, m) => acc + Buffer.byteLength(m.content || '', 'utf8'), 0)
-			yield show(t(UI.prompt_details, { bytes: promptBytes, tokens: estimatedTokens }), 'info')
-			const estCostText =
-				typeof modelInfo.pricing?.calc === 'function'
-					? ` (est. cost: $${modelInfo.pricing.calc({ inputTokens: estimatedTokens, outputTokens: 0 }).toFixed(6)})`
-					: ''
-			yield show(t(UI.trying_model, { modelId: currentModelId }) + estCostText, 'info')
-			await session._currentDb.saveDocument('messages.jsonl', messages)
-
-			const stream = await ai.streamText(modelInfo, messages)
-			const start = Date.now()
-			let tempAnswer = ''
-			yield progress(t(UI.streaming), 0)
-			for await (const delta of stream.textStream) {
-				tempAnswer += delta
-				yield progress(t(UI.streaming), tempAnswer.length)
-			}
-			yield progress(t(UI.streaming_finished), 0, { stop: true })
-
-			const elapsed = (Date.now() - start) / 1000
-			await session._currentDb.saveFile('response.md', tempAnswer)
-			const parsed = StrictBoundaryInterpreter.parse(tempAnswer)
-			if (!parsed.isValid) throw new Error(`Format validation failed: ${parsed.error}`)
-
-			const rawUsage = (await stream.usage) || { promptTokens: 0, completionTokens: 0 }
-			const usage = {
-				promptTokens:
-					typeof rawUsage.promptTokens === 'number' && !Number.isNaN(rawUsage.promptTokens)
-						? rawUsage.promptTokens
-						: Math.ceil(JSON.stringify(messages).length / 4),
-				completionTokens:
-					typeof rawUsage.completionTokens === 'number' && !Number.isNaN(rawUsage.completionTokens)
-						? rawUsage.completionTokens
-						: Math.ceil(tempAnswer.length / 4),
-			}
-			const speed = elapsed > 0 ? (usage.promptTokens + usage.completionTokens) / elapsed : 0
-			const cost =
-				typeof modelInfo.pricing?.calc === 'function'
-					? modelInfo.pricing.calc({ inputTokens: usage.promptTokens, outputTokens: usage.completionTokens })
-					: 0
-
-			await StatsLogger.log(
-				{
-					modelId: modelInfo.id,
-					provider: modelInfo.provider,
-					inputTokens: usage.promptTokens,
-					outputTokens: usage.completionTokens,
-					speed: Number(speed.toFixed(2)),
-					taskDuration: Number(elapsed.toFixed(2)),
-					cost,
-				},
-				session.statsBaseDir
-			)
-			await session.logTrace({ type: 'llm_call', model: modelInfo.id, provider: modelInfo.provider, usage, duration: elapsed, cost })
-			yield show(
-				t(UI.metrics_summary, {
-					promptTokens: usage.promptTokens,
-					completionTokens: usage.completionTokens,
-					duration: elapsed.toFixed(2),
-					cost: cost.toFixed(6),
-				})
-			)
-			return tempAnswer
-		} catch (/** @type {any} */ err) {
-			const errorDisplay = formatProviderError(err)
+		const maxHallucinationRetries = strategy.hallucinationAction === 'retry_then_fallback' ? Math.max(0, strategy.hallucinationMaxRetries) : 0
+		let retriesUsed = 0
+		while (true) {
 			try {
-				if (session._currentDb) await session._currentDb.saveDocument('error.log', err.stack || errorDisplay)
-			} catch {}
-			yield show(t(UI.model_failed, { modelId: currentModelId, error: errorDisplay }), 'warn')
+				const modelInfo = resolveModelInfo(ai, currentModelId)
+				const systemPrompt = await session.buildSystemPrompt()
+				const messages = [
+					{ role: 'system', content: systemPrompt || 'You are an autonomous AI coding assistant. Respond ONLY in strict boundary format: ---boundary:filename--- contents ---boundary---' },
+					...ctx.extraSystemMessages,
+					...ctx.messages,
+				]
+
+				const totalChars = messages.reduce((acc, m) => acc + (m.content || '').length, 0)
+				const estimatedTokens = Math.ceil(totalChars / 3)
+				const contextLimit = modelInfo.context_length || 65000
+				if (estimatedTokens > contextLimit) {
+					yield show(t(UI.skipping_model_context_overflow, { modelId: currentModelId, estimatedTokens, contextLimit }), 'warn')
+					break
+				}
+
+				const promptBytes = messages.reduce((acc, m) => acc + Buffer.byteLength(m.content || '', 'utf8'), 0)
+				yield show(t(UI.prompt_details, { bytes: promptBytes, tokens: estimatedTokens }), 'info')
+				const estCostText =
+					typeof modelInfo.pricing?.calc === 'function'
+						? ` (est. cost: $${modelInfo.pricing.calc({ inputTokens: estimatedTokens, outputTokens: 0 }).toFixed(6)})`
+						: ''
+				yield show(t(UI.trying_model, { modelId: currentModelId }) + estCostText, 'info')
+				await session._currentDb.saveDocument('messages.jsonl', messages)
+
+				const stream = await ai.streamText(modelInfo, messages)
+				const start = Date.now()
+				let tempAnswer = ''
+				yield progress(t(UI.streaming), 0)
+				for await (const delta of stream.textStream) {
+					tempAnswer += delta
+					yield progress(t(UI.streaming), tempAnswer.length)
+				}
+				yield progress(t(UI.streaming_finished), 0, { stop: true })
+
+				const elapsed = (Date.now() - start) / 1000
+				await session._currentDb.saveFile('response.md', tempAnswer)
+				const parsed = StrictBoundaryInterpreter.parse(tempAnswer)
+				if (!parsed.isValid) throw new Error(`Format validation failed: ${parsed.error}`)
+
+				const validation = evaluateValidation(parsed.files, strategy.skipValidate)
+				const { usage, cost } = await computeAndLogUsage(session, modelInfo, messages, tempAnswer, elapsed, stream, validation)
+				yield show(t(UI.metrics_summary, {
+					promptTokens: usage.promptTokens, completionTokens: usage.completionTokens,
+					duration: elapsed.toFixed(2), cost: cost.toFixed(6),
+				}))
+
+				if (validation.hallucinationRate > strategy.maxHallucinationRate) {
+					const correction = buildValidationCorrectionPrompt(validation)
+					yield show(correction, 'warn')
+					if (strategy.hallucinationAction === 'abort') return result({ ok: false, error: 'hallucination_rate_exceeded', ...validation })
+					if (retriesUsed < maxHallucinationRetries) {
+						retriesUsed++
+						ctx.messages.push({ role: 'assistant', content: tempAnswer }, { role: 'user', content: correction })
+						continue
+					}
+					break
+				}
+				return tempAnswer
+			} catch (/** @type {any} */ err) {
+				const errorDisplay = formatProviderError(err)
+				try {
+					if (session._currentDb) await session._currentDb.saveDocument('error.log', err.stack || errorDisplay)
+				} catch {}
+				yield show(t(UI.model_failed, { modelId: currentModelId, error: errorDisplay }), 'warn')
+				break
+			}
 		}
 	}
 
@@ -240,6 +239,7 @@ export async function* processRequests(session, parsed, modifiedFiles, ctx, UI) 
 
 	for (const file of parsed.files) {
 		if (!file.filename?.startsWith('@')) continue
+		if (file.filename === '@validate') continue
 		const commandAlias = file.filename.slice(1)
 		const CommandClass = session.commandsRegistry.get(commandAlias)
 		if (CommandClass) {

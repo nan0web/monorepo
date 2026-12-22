@@ -9,6 +9,10 @@
  * @property {string[]} fallbackCodes Error codes triggering next fallback in cascade.
  * @property {number} concurrencyLimit Max number of parallel subagents.
  * @property {string} cachingMode Cache resolution strategy.
+ * @property {number} maxHallucinationRate Max allowed Jaccard dissimilarity H_r for @validate.
+ * @property {number} hallucinationMaxRetries Correction retries on the same model before fallback.
+ * @property {string} hallucinationAction Policy when H_r exceeds threshold.
+ * @property {boolean} skipValidate Whether to skip @validate presence check.
  */
 export class AiStrategyModel extends ModelAsApp {
     static alias: string;
@@ -69,8 +73,35 @@ export class AiStrategyModel extends ModelAsApp {
         default: string;
         type: string;
     };
+    static maxHallucinationRate: {
+        help: string;
+        default: number;
+        type: string;
+    };
+    static hallucinationMaxRetries: {
+        help: string;
+        default: number;
+        type: string;
+    };
+    static hallucinationAction: {
+        help: string;
+        default: string;
+        type: string;
+    };
+    static skipValidate: {
+        help: string;
+        default: boolean;
+        type: string;
+    };
     /**
-     * Load strategy and resolve its origin metadata.
+     * Resolves display source path for a loaded strategy using db.location() and realpath.
+     * @param {any} targetDb
+     * @param {string} relPath
+     * @returns {string}
+     */
+    static resolveSourcePath(targetDb: any, relPath: string): string;
+    /**
+     * Load strategy via cascade: createRootUp('.agent/strategy') -> ~/.agent/strategy -> defaults.
      * @param {any} db
      * @returns {Promise<{ strategy: AiStrategyModel, source: string, isLocal: boolean }>}
      */
@@ -94,6 +125,10 @@ export class AiStrategyModel extends ModelAsApp {
     fallbackCodes: any;
     concurrencyLimit: number;
     cachingMode: any;
+    maxHallucinationRate: number;
+    hallucinationMaxRetries: number;
+    hallucinationAction: any;
+    skipValidate: boolean;
     /**
      * Save strategy configuration to database
      * @param {any} db
