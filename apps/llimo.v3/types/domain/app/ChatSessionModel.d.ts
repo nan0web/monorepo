@@ -7,6 +7,7 @@ export class ChatSessionModel extends AiModelAsApp {
     static commands: (typeof GetCommand)[];
     static UI: {
         welcome: string;
+        welcome_continue: string;
         errorNoAi: string;
         errorNoDb: string;
         errorNoChatDb: string;
@@ -20,6 +21,10 @@ export class ChatSessionModel extends AiModelAsApp {
         continue_healing: string;
         continue_resend: string;
         continue_no_session: string;
+        continue_no_messages: string;
+        continue_from_message: string;
+        select_message_help: string;
+        invalid_from_index: string;
         trying_model: string;
         model_failed: string;
         file_changes_discarded: string;
@@ -44,6 +49,9 @@ export class ChatSessionModel extends AiModelAsApp {
         validator_failed: string;
         streaming: string;
         streaming_finished: string;
+        packing_input: string;
+        refreshing_models: string;
+        building_prompt: string;
         injected_files_summary: string;
         session_logs_saved: string;
         prompt_details: string;
@@ -121,6 +129,24 @@ export class ChatSessionModel extends AiModelAsApp {
         type: string;
         default: boolean;
     };
+    static from: {
+        help: string;
+        alias: string;
+        type: string;
+        default: number;
+    };
+    static messages: {
+        help: string;
+        alias: string;
+        type: string;
+        default: boolean;
+    };
+    static verbose: {
+        help: string;
+        alias: string;
+        type: string;
+        default: boolean;
+    };
     static applyPatch(original: any, patchText: any): string;
     /**
      * @param {Partial<ChatSessionModel> | Record<string, any>} [data]
@@ -171,10 +197,10 @@ export class ChatSessionModel extends AiModelAsApp {
     processRequests(parsed: any, modifiedFiles: any, ctx: any): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").Intent, boolean | import("@nan0web/ui/src/core/Intent.js").ResultIntent, any>;
     resetTddState(): void;
     runAutoVerify(modifiedFiles: any, ctx: any): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent, "break" | "continue", unknown>;
-    input: any;
+    input: string | undefined;
     maxRetries: number | undefined;
     runVerificationMenu(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent | import("@nan0web/ui/src/core/Intent.js").AskIntent, void, unknown>;
-    run(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent | import("@nan0web/ui/src/core/Intent.js").AskIntent | (import("@nan0web/ui/src/core/Intent.js").ResultIntent & import("@nan0web/ui").IntentBase) | (import("@nan0web/ui/src/core/Intent.js").ProgressIntent & import("@nan0web/ui").IntentBase) | (import("@nan0web/ui/src/core/Intent.js").LogIntent & import("@nan0web/ui").IntentBase) | (import("@nan0web/ui/src/core/Intent.js").RenderIntent & import("@nan0web/ui").IntentBase) | (import("@nan0web/ui").AgentIntent & import("@nan0web/ui").IntentFiles & import("@nan0web/ui").IntentBase), import("@nan0web/ui/src/core/Intent.js").ResultIntent, any>;
+    run(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent | (import("@nan0web/ui/src/core/Intent.js").ResultIntent & import("@nan0web/ui").IntentBase) | (import("@nan0web/ui/src/core/Intent.js").AskIntent & import("@nan0web/ui").IntentBase) | (import("@nan0web/ui/src/core/Intent.js").ProgressIntent & import("@nan0web/ui").IntentBase) | (import("@nan0web/ui/src/core/Intent.js").LogIntent & import("@nan0web/ui").IntentBase) | (import("@nan0web/ui/src/core/Intent.js").RenderIntent & import("@nan0web/ui").IntentBase) | (import("@nan0web/ui").AgentIntent & import("@nan0web/ui").IntentFiles & import("@nan0web/ui").IntentBase), any, any>;
     id: any;
     date: any;
     _currentDb: any;

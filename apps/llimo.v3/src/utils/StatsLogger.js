@@ -66,4 +66,29 @@ export class StatsLogger {
 			return []
 		}
 	}
+
+	/**
+	 * Formats token, cache, speed, duration, and cost fields for UI metrics summary.
+	 * @param {{ promptTokens: number, completionTokens: number, cacheTokens?: number | null }} usage
+	 * @param {number} elapsed
+	 * @param {number} cost
+	 * @returns {Record<string, string>}
+	 */
+	static formatMetrics(usage, elapsed, cost) {
+		const speedPrompt = elapsed > 0 ? Math.round(usage.promptTokens / elapsed).toLocaleString('en-US') : '0'
+		const speedCompletion = elapsed > 0 ? Math.round(usage.completionTokens / elapsed).toLocaleString('en-US') : '0'
+		const cacheTokens =
+			typeof usage.cacheTokens === 'number' && usage.cacheTokens > 0
+				? `${usage.cacheTokens.toLocaleString('en-US')}T`
+				: '-'
+		return {
+			promptTokens: usage.promptTokens.toLocaleString('en-US'),
+			completionTokens: usage.completionTokens.toLocaleString('en-US'),
+			cacheTokens,
+			speedPrompt,
+			speedCompletion,
+			duration: elapsed.toFixed(2),
+			cost: cost.toFixed(6),
+		}
+	}
 }

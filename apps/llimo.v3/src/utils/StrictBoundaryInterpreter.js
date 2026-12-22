@@ -19,11 +19,12 @@ export class StrictBoundaryInterpreter {
 			.replace(/\r/g, '')
 			.replace(/---boundary------boundary/g, '---boundary---\n---boundary')
 			.replace(/(?<!\n|^)(---boundary)/g, '\n$1')
-			.replace(/(---boundary(?::[^-\s\n]+)?---)(?!\n|$)/g, '$1\n')
+			.replace(/(---boundary(?::[^:\s\n]+(?::\d+:\d+)?)?---)(?!\n|$)/g, '$1\n')
 		const lines = sanitized.split('\n')
 		const files = []
 		let currentFile = null
 		let hasOutsideMarkdown = false
+		let afterBareBoundary = false
 		const autoCountFiles = new Set()
 
 		for (let i = 0; i < lines.length; i++) {
@@ -33,6 +34,7 @@ export class StrictBoundaryInterpreter {
 			const match = line.match(/^---boundary:([^:\s]+)(?::(\d+):(\d+))?---$/)
 
 			if (match) {
+				afterBareBoundary = false
 				const path = match[1]
 
 				if (currentFile) {
@@ -54,6 +56,23 @@ export class StrictBoundaryInterpreter {
 				if (currentFile) {
 					files.push(currentFile)
 					currentFile = null
+					afterBareBoundary = false
+				} else {
+					afterBareBoundary = true
+				}
+			} else if (afterBareBoundary && !currentFile) {
+				const cmdMatch = line.trim().match(/^(@[a-z][a-z0-9_-]*)(?:\s+(.*))?$/i)
+				if (cmdMatch) {
+					currentFile = {
+						filename: cmdMatch[1],
+						content: cmdMatch[2] ? cmdMatch[2] + '\n' : '',
+						startLine: undefined,
+						lineCount: undefined,
+					}
+					afterBareBoundary = false
+				} else if (line.trim()) {
+					afterBareBoundary = false
+					if (line.trim().startsWith('```')) hasOutsideMarkdown = true
 				}
 			} else {
 				if (currentFile) {

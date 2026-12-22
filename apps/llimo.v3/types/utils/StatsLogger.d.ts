@@ -42,4 +42,16 @@ export class StatsLogger {
      * @returns {Promise<Array<Object>>}
      */
     static readAll(customBase?: string): Promise<Array<any>>;
+    /**
+     * Formats token, cache, speed, duration, and cost fields for UI metrics summary.
+     * @param {{ promptTokens: number, completionTokens: number, cacheTokens?: number | null }} usage
+     * @param {number} elapsed
+     * @param {number} cost
+     * @returns {Record<string, string>}
+     */
+    static formatMetrics(usage: {
+        promptTokens: number;
+        completionTokens: number;
+        cacheTokens?: number | null;
+    }, elapsed: number, cost: number): Record<string, string>;
 }

@@ -1,4 +1,13 @@
 /**
+ * Returns true when parsed boundary blocks contain only read-only discovery commands
+ * (plus optional @validate), so they should execute without blocking on H_r mismatch.
+ * @param {Array<{ filename?: string }>} files
+ * @returns {boolean}
+ */
+export function isReadOnlyDiscovery(files: Array<{
+    filename?: string;
+}>): boolean;
+/**
  * Normalizes a boundary target name for @validate comparison.
  * Trims whitespace, strips leading './', and drops ':startLine:lineCount'.
  * @param {string} raw
@@ -37,6 +46,16 @@ export function evaluateValidation(files: Array<{
     actual: string[];
 };
 /**
+ * Formats a concise human-readable summary for CLI output when H_r exceeds maxHallucinationRate.
+ * @param {{ hallucinationRate: number, missing: string[], unexpected: string[] }} report
+ * @returns {string}
+ */
+export function formatValidationSummary(report: {
+    hallucinationRate: number;
+    missing: string[];
+    unexpected: string[];
+}): string;
+/**
  * Formats a concise correction prompt when H_r exceeds maxHallucinationRate.
  * @param {{ hallucinationRate: number, missing: string[], unexpected: string[] }} report
  * @returns {string}
@@ -46,6 +65,7 @@ export function buildValidationCorrectionPrompt(report: {
     missing: string[];
     unexpected: string[];
 }): string;
+export const READ_ONLY_COMMANDS: Set<string>;
 export class ValidateCommand extends Command {
     /**
      * Parses declared target names from the @validate block content.

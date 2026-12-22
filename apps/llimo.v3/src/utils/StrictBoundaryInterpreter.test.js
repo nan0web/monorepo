@@ -55,4 +55,32 @@ package.json
 		assert.strictEqual(result.files[1].filename, '@validate')
 		assert.strictEqual(result.files[1].content, 'data/_/langs.nan0\nreleases/1/0/v1.0.0/release.md\npackage.json')
 	})
+
+	it('should split inline boundary markers whose filename contains hyphens or line ranges', () => {
+		const source = 'Updating script.---boundary:bin/check-package.sh---echo ok---boundary---'
+		const result = StrictBoundaryInterpreter.parse(source)
+		assert.ok(result.isValid)
+		assert.strictEqual(result.files.length, 1)
+		assert.strictEqual(result.files[0].filename, 'bin/check-package.sh')
+		assert.strictEqual(result.files[0].content, 'echo ok')
+
+		const ranged = 'Patching.---boundary:src/check-item.js:1:2---const a = 1---boundary---'
+		const rangedResult = StrictBoundaryInterpreter.parse(ranged)
+		assert.ok(rangedResult.isValid)
+		assert.strictEqual(rangedResult.files.length, 1)
+		assert.strictEqual(rangedResult.files[0].filename, 'src/check-item.js')
+		assert.strictEqual(rangedResult.files[0].startLine, 1)
+		assert.strictEqual(rangedResult.files[0].lineCount, 2)
+		assert.strictEqual(rangedResult.files[0].content, 'const a = 1')
+	})
+
+	it('should parse command written inside bare ---boundary--- block when marker is not at line start', () => {
+		const source =
+			'We need to get bin/check-package.sh.Let\'s run @get.We need to output a command.---boundary---\n@get bin/check-package.sh\n---boundary---'
+		const result = StrictBoundaryInterpreter.parse(source)
+		assert.ok(result.isValid)
+		assert.strictEqual(result.files.length, 1)
+		assert.strictEqual(result.files[0].filename, '@get')
+		assert.strictEqual(result.files[0].content, 'bin/check-package.sh')
+	})
 })

@@ -70,12 +70,14 @@ export class Pricing extends Model {
 	 * @returns {number}
 	 */
 	calc(usage, context = {}) {
-		const { inputTokens = 0, reasoningTokens = 0, outputTokens = 0 } = usage
+		const { inputTokens = 0, reasoningTokens = 0, outputTokens = 0, cachedInputTokens = 0 } = usage
 		const cacheRead = Math.max(0, this.input_cache_read)
 		const cacheWrite = Math.max(0, this.input_cache_write)
 		const prompt = Math.max(0, this.prompt)
 		const completion = Math.max(0, this.completion)
-		context.input = ((prompt + cacheRead) * inputTokens) / 1e6
+		const cached = Math.min(Math.max(0, cachedInputTokens), Math.max(0, inputTokens))
+		const uncached = Math.max(0, inputTokens - cached)
+		context.input = (prompt * uncached + (cacheRead > 0 ? cacheRead : prompt) * cached) / 1e6
 		context.reason = ((completion + cacheWrite) * reasoningTokens) / 1e6
 		context.output = ((completion + cacheWrite) * outputTokens) / 1e6
 		return context.input + context.reason + context.output

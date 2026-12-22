@@ -80,6 +80,20 @@ export class LlimoApp extends ModelAsApp {
 		if (this.help || !this.command || typeof this.command.run !== 'function') {
 			return yield* super.run()
 		}
+		if (this.command instanceof ModelsModel && !this.command._.modelProvider && this._.ai) {
+			const ai = this._.ai
+			const getMap = () => (typeof ai.getModelsMap === 'function' ? ai.getModelsMap() : ai.models)
+			this.command._.modelProvider = {
+				async getAll(opts = {}) {
+					const current = getMap()
+					if ((opts.noCache || !current?.size) && typeof ai.refreshModels === 'function') {
+						await ai.refreshModels()
+					}
+					const refreshed = getMap()
+					return refreshed instanceof Map ? refreshed : new Map()
+				},
+			}
+		}
 		return yield* this.command.run()
 	}
 }

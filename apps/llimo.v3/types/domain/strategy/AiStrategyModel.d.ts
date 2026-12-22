@@ -33,6 +33,10 @@ export class AiStrategyModel extends ModelAsApp {
         guideCommands: string;
         guideFile: string;
     };
+    static presets: {
+        cheap: string[];
+        private: string[];
+    };
     static cascadeQueue: {
         help: string;
         default: string[];
@@ -184,11 +188,24 @@ export class StrategyRemoveModel extends ModelAsApp {
     run(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent | import("@nan0web/ui/src/core/Intent.js").AskIntent, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
 }
 /**
- * StrategyEditModel — Interactive editing of the full strategy.
+ * StrategyEditModel — Interactive select-based editing of the strategy queue and settings.
  */
 export class StrategyEditModel extends ModelAsApp {
     static alias: string;
+    static UI: {
+        configFile: string;
+        menuHelp: string;
+        itemHelp: string;
+        pickModelHelp: string;
+        manualModelHelp: string;
+        addOption: string;
+        saveOption: string;
+        cancelOption: string;
+        backOption: string;
+    };
     constructor(data?: {}, options?: {});
+    pickModel(ai: any, existing?: any[]): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").AskIntent, any, unknown>;
+    editItem(idx: any, strategy: any, ai: any): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").AskIntent, void, unknown>;
     run(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent | import("@nan0web/ui/src/core/Intent.js").AskIntent, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
 }
 /**
@@ -206,7 +223,7 @@ export class StrategyApp extends ModelAsApp {
     };
     static command: {
         help: string;
-        options: (typeof StrategyEditModel)[];
+        options: (typeof StrategyListModel | typeof StrategyAddModel | typeof StrategyEditModel)[];
         positional: boolean;
         default: typeof StrategyListModel;
     };

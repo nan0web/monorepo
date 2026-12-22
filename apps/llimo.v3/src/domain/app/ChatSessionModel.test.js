@@ -138,10 +138,10 @@ describe('ChatSessionModel Cascade & Boundary Execution', () => {
 
 		// Verify cascade tried failing-model and then working-model
 		const tryFailing = events.some(
-			(e) => e.type === 'show' && e.message.includes('Trying model: failing-model')
+			(e) => e.type === 'show' && e.message.includes('failing-model')
 		)
 		const tryWorking = events.some(
-			(e) => e.type === 'show' && e.message.includes('Trying model: working-model')
+			(e) => e.type === 'show' && e.message.includes('working-model')
 		)
 		assert.ok(tryFailing)
 		assert.ok(tryWorking)
@@ -400,7 +400,8 @@ describe('ChatSessionModel Cascade & Boundary Execution', () => {
 				os: /** @type {any} */ (mockOs),
 				ai: mockAi,
 				statsBaseDir: tempStatsDir,
-				t: (key) => key,
+				t: (key, vars) =>
+					vars ? String(key).replace(/\{(\w+)\}/g, (_, k) => vars[k]) : key,
 			}
 		)
 
@@ -421,7 +422,7 @@ describe('ChatSessionModel Cascade & Boundary Execution', () => {
 		}
 
 		// Verify expected events are present
-		assert.ok(events.some((e) => e.type === 'show' && e.message.includes('Trying model')))
+		assert.ok(events.some((e) => e.type === 'show' && e.message.includes('working-model')))
 		assert.ok(events.some((e) => e.type === 'progress' && e.message === 'Streaming...'))
 		assert.ok(events.some((e) => e.type === 'show' && e.message === 'Files to save:'))
 		assert.ok(events.some((e) => e.type === 'ask' && e.field === 'confirm'))
@@ -488,8 +489,8 @@ describe('ChatSessionModel Cascade & Boundary Execution', () => {
 
 		const events = await runGenerator(model.run())
 
-		assert.ok(events.some((e) => e.type === 'show' && e.message.includes('Executing command:')))
-		assert.ok(events.some((e) => e.type === 'show' && e.message.includes('pnpm test')))
+		assert.ok(events.some((e) => e.type === 'progress' && e.message.includes('Executing command:')))
+		assert.ok(events.some((e) => e.type === 'progress' && e.message.includes('pnpm test')))
 
 		assert.deepEqual(executed, ['pnpm test'])
 		await new Promise((resolve) => exec(`rm -rf ${tempStatsDir}`, resolve))

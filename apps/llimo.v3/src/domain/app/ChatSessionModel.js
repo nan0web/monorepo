@@ -1,24 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import { show, ask, result, ModelAsApp } from '@nan0web/ui'
 import DBFS from '@nan0web/db-fs'
-
 import { AiModelAsApp } from './AiModelAsApp.js'
 import { AiStrategyModel } from '../strategy/AiStrategyModel.js'
 import { StrictBoundaryInterpreter } from '../../utils/StrictBoundaryInterpreter.js'
-import {
-	Command,
-	GetCommand,
-	LsCommand,
-	SearchCommand,
-	WorkflowCommand,
-	ValidateCommand,
-	HelpCommand,
-} from './commands/index.js'
+import { Command, GetCommand, LsCommand, SearchCommand, WorkflowCommand, ValidateCommand, HelpCommand } from './commands/index.js'
 import { PromptBuilder } from './chat/PromptBuilder.js'
 import { InputPacker } from './chat/InputPacker.js'
 import { TestRunner } from './chat/TestRunner.js'
 import { applyPatch as applyDiffPatch, processFileChanges } from './chat/FileChangeProcessor.js'
 import { processInput, processRequests, loadSessionHistory, logTrace } from './chat/SessionStreamLoop.js'
+import { resolveContinueState } from './chat/SessionContinue.js'
 
 /**
  * ChatSessionModel — thin OLMUI orchestrator delegating to chat/* modules.
@@ -26,9 +18,9 @@ import { processInput, processRequests, loadSessionHistory, logTrace } from './c
 export class ChatSessionModel extends AiModelAsApp {
 	static alias = 'chat'
 	static commands = [GetCommand, LsCommand, SearchCommand, WorkflowCommand, ValidateCommand, HelpCommand]
-
 	static UI = {
 		welcome: 'LLiMo Chat Session: {id} ({date})',
+		welcome_continue: 'LLiMo Chat Session (continue): {id} ({date})',
 		errorNoAi: 'AI engine not injected',
 		errorNoDb: 'DB not injected',
 		errorNoChatDb: 'Chat DB not injected',
@@ -42,7 +34,11 @@ export class ChatSessionModel extends AiModelAsApp {
 		continue_healing: 'Previous response had format error. Requesting model to reformat...',
 		continue_resend: 'Re-sending last prompt to model...',
 		continue_no_session: 'No previous session found to continue.',
-		trying_model: 'Trying model: {modelId}...',
+		continue_no_messages: 'No messages found in session.',
+		continue_from_message: 'Continuing from message #{index} ({role}): {preview}',
+		select_message_help: 'Select message to continue from:',
+		invalid_from_index: 'Invalid --from {from}. Available messages: 1..{max}.',
+		trying_model: '{modelId}',
 		model_failed: 'Model {modelId} failed: {error}',
 		file_changes_discarded: 'File changes discarded.',
 		saved_file: 'Saved file: {filename}',
@@ -66,10 +62,13 @@ export class ChatSessionModel extends AiModelAsApp {
 		validator_failed: 'Project validator failed: {output}',
 		streaming: 'Streaming...',
 		streaming_finished: 'Streaming finished',
+		packing_input: 'Packing messages...',
+		refreshing_models: 'Refreshing models info...',
+		building_prompt: 'Packing system instructions...',
 		injected_files_summary: 'Injected {count} files into context ({bytes} bytes)',
 		session_logs_saved: 'Session logs saved: {path}',
-		prompt_details: 'Prompt: {bytes} bytes (~{tokens} tokens)',
-		metrics_summary: 'Metrics: promptTokens: {promptTokens}, completionTokens: {completionTokens}, duration: {duration}s, cost: ${cost}',
+		prompt_details: 'Prompt: {bytes} bytes (~{tokens}T)',
+		metrics_summary: 'Prompt {promptTokens}T | Completion {completionTokens}T | Cache {cacheTokens} | {speedPrompt} / {speedCompletion}T/s | {duration}s | ${cost}',
 		skipping_model_context_overflow: 'Skipping model {modelId}: estimated prompt tokens ({estimatedTokens}) exceeds model context limit ({contextLimit})',
 		run_tests_option: 'Run tests (pnpm test)',
 		run_lint_option: 'Run linter/formatter check (npm run lint)',
@@ -99,6 +98,9 @@ export class ChatSessionModel extends AiModelAsApp {
 	static autoVerify = { help: 'Automatically run tests after file save and retry on failure', alias: 'a', type: 'boolean', default: false }
 	static maxRetries = { help: 'Maximum number of auto-verify retry cycles', type: 'number', default: 3 }
 	static continue = { help: 'Continue from previous failed/interrupted session', alias: 'c', type: 'boolean', default: false }
+	static from = { help: 'Continue session from message number (1-based)', alias: 'f', type: 'number', default: 0 }
+	static messages = { help: 'List messages in session and select where to continue from', alias: 'm', type: 'boolean', default: false }
+	static verbose = { help: 'Show session logs path and verbose details', alias: 'v', type: 'boolean', default: true }
 
 	/**
 	 * @param {Partial<ChatSessionModel> | Record<string, any>} [data]
@@ -143,10 +145,7 @@ export class ChatSessionModel extends AiModelAsApp {
 	processFileChanges(parsed) { return processFileChanges(this, parsed, ChatSessionModel.UI) }
 	processRequests(parsed, modifiedFiles, ctx) { return processRequests(this, parsed, modifiedFiles, ctx, ChatSessionModel.UI) }
 	static applyPatch(original, patchText) { return applyDiffPatch(original, patchText) }
-
-	resetTddState() {
-		this._tddAttempts = 0; this._previousFailCount = Infinity; this._degradationCount = 0; this._currentModelIndex = 0
-	}
+	resetTddState() { this._tddAttempts = 0; this._previousFailCount = Infinity; this._degradationCount = 0; this._currentModelIndex = 0 }
 
 	async *runAutoVerify(modifiedFiles, ctx) {
 		const { t, db } = this._
@@ -194,12 +193,11 @@ export class ChatSessionModel extends AiModelAsApp {
 	}
 
 	async *runVerificationMenu() {
-		const { t } = this._
-		const actions = [
-			new VerificationActionModel({ key: 'test', cmd: 'pnpm test', labelKey: 'run_tests_option', runningKey: 'executing_test_suite', passedKey: 'tests_passed', failedKey: 'tests_failed' }, this._),
-			new VerificationActionModel({ key: 'lint', cmd: 'pnpm run lint || npm run lint', labelKey: 'run_lint_option', runningKey: 'running_linter', passedKey: 'lint_passed', failedKey: 'lint_failed' }, this._),
-			new VerificationActionModel({ key: 'validate', cmd: 'pnpm test:validate || npm run test:validate', labelKey: 'run_validate_option', runningKey: 'running_validator', passedKey: 'validator_passed', failedKey: 'validator_failed' }, this._),
-		]
+		const { t, os } = this._
+		if (!(await os?.exists?.('package.json'))) return
+		let scripts = null; try { scripts = JSON.parse(await os.readFile('package.json')).scripts || {} } catch {}
+		const actions = [new VerificationActionModel({ key: 'test', cmd: 'pnpm test', labelKey: 'run_tests_option', runningKey: 'executing_test_suite', passedKey: 'tests_passed', failedKey: 'tests_failed' }, this._), new VerificationActionModel({ key: 'lint', cmd: 'pnpm run lint || npm run lint', labelKey: 'run_lint_option', runningKey: 'running_linter', passedKey: 'lint_passed', failedKey: 'lint_failed' }, this._), new VerificationActionModel({ key: 'validate', cmd: 'pnpm test:validate || npm run test:validate', labelKey: 'run_validate_option', runningKey: 'running_validator', passedKey: 'validator_passed', failedKey: 'validator_failed' }, this._)].filter((a) => !scripts || scripts[a.key === 'validate' ? 'test:validate' : a.key])
+		if (!actions.length) return
 		while (true) {
 			const options = [...actions.map((a) => ({ title: t(ChatSessionModel.UI[a.labelKey]), value: a.key })), { title: t(ChatSessionModel.UI.continue_session_option), value: 'continue' }]
 			const choice = yield ask('select', { help: t(ChatSessionModel.UI.verification_help), options, default: 'continue' })
@@ -225,27 +223,18 @@ export class ChatSessionModel extends AiModelAsApp {
 		this.id = current.id; this.date = current.date
 		await db.saveDocument('@local/current.nan0', current)
 		this._currentDb = db.mounts.get('@current') || new DBFS({ cwd: chatDb.location(''), root: current.id })
-		yield show(t(ChatSessionModel.UI.welcome, { id: this.id, date: this.date.toLocaleString() }), 'success')
+		const isContinue = Boolean(this.continue || this.from > 0 || this.messages)
+		yield show(t(isContinue ? ChatSessionModel.UI.welcome_continue : ChatSessionModel.UI.welcome, { id: this.id, date: this.date.toLocaleString() }), 'success')
 
 		const ctx = { singleShot: !!this.input, extraSystemMessages: [], agentIterations: 0, messages: [] }
 		let pendingReplayAnswer = null
-		if (this.continue) {
-			const continueId = this.id || current.lastFailed || current.id
-			if (!continueId) { const error = t(ChatSessionModel.UI.continue_no_session); yield show(error, 'error'); return result({ status: 'error', error }) }
-			this.id = continueId; this._currentDb = new DBFS({ cwd: chatDb.location(''), root: continueId })
-			yield show(t(ChatSessionModel.UI.continue_loading, { id: continueId }), 'info')
-			ctx.messages.push(...(await this.loadSessionHistory(this._currentDb)))
-			const lastResponse = await this._currentDb.loadDocumentAs('.txt', 'response.md', '').catch(() => '')
-			if (lastResponse) {
-				const parsed = StrictBoundaryInterpreter.parse(lastResponse)
-				if (parsed.isValid) { yield show(t(ChatSessionModel.UI.continue_replay), 'info'); pendingReplayAnswer = lastResponse }
-				else { yield show(t(ChatSessionModel.UI.continue_healing), 'info'); ctx.messages.push({ role: 'assistant', content: lastResponse }); this.input = t(ChatSessionModel.UI.llmErrorFormatValidation, { error: parsed.error }) }
-			} else {
-				yield show(t(ChatSessionModel.UI.continue_resend), 'info')
-				this.input = await this._currentDb.loadDocumentAs('.txt', 'prompt.md', '').catch(() => '')
-				if (ctx.messages.at(-1)?.role === 'user') ctx.messages.pop()
-			}
-			ctx.singleShot = false
+		if (isContinue) {
+			const cont = yield* resolveContinueState(this, ctx, ChatSessionModel.UI)
+			if (cont?.abortResult) return cont.abortResult
+			pendingReplayAnswer = cont?.pendingReplayAnswer ?? null
+		}
+		if (this.verbose && typeof this._currentDb?.location === 'function') {
+			yield show(t(ChatSessionModel.UI.session_logs_saved, { path: this._currentDb.location('') }), 'info')
 		}
 
 		while (true) {
@@ -264,13 +253,12 @@ export class ChatSessionModel extends AiModelAsApp {
 			if (this.autoVerify && modifiedFiles.length > 0) {
 				const outcome = yield* this.runAutoVerify(modifiedFiles, ctx)
 				if (outcome === 'break') break; if (outcome === 'continue') continue
-			} else if (modifiedFiles.length > 0 && !ctx.singleShot && !process.env.NODE_TEST_CONTEXT && process.env.NODE_ENV !== 'test') yield* this.runVerificationMenu()
+			}
 			this.input = ''; if (ctx.singleShot) break
 		}
 		return result({ status: 'ok', id: this.id, savedFiles: this.savedFiles || [] })
 	}
 }
-
 export function applyPatch(original, patchText) { return applyDiffPatch(original, patchText) }
 
 export class VerificationActionModel extends ModelAsApp {

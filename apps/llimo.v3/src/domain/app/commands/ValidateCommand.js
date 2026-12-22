@@ -1,6 +1,21 @@
 import { result } from '@nan0web/ui'
 import { Command } from './Command.js'
 
+export const READ_ONLY_COMMANDS = new Set(['@get', '@ls', '@search', '@workflow', '@help'])
+
+/**
+ * Returns true when parsed boundary blocks contain only read-only discovery commands
+ * (plus optional @validate), so they should execute without blocking on H_r mismatch.
+ * @param {Array<{ filename?: string }>} files
+ * @returns {boolean}
+ */
+export function isReadOnlyDiscovery(files) {
+	if (!Array.isArray(files) || files.length === 0) return false
+	const hasReadOnly = files.some((f) => f?.filename && READ_ONLY_COMMANDS.has(f.filename))
+	if (!hasReadOnly) return false
+	return files.every((f) => !f?.filename || f.filename === '@validate' || READ_ONLY_COMMANDS.has(f.filename))
+}
+
 /**
  * Normalizes a boundary target name for @validate comparison.
  * Trims whitespace, strips leading './', and drops ':startLine:lineCount'.
@@ -72,6 +87,19 @@ export function evaluateValidation(files, skipValidate = false) {
 }
 
 /**
+ * Formats a concise human-readable summary for CLI output when H_r exceeds maxHallucinationRate.
+ * @param {{ hallucinationRate: number, missing: string[], unexpected: string[] }} report
+ * @returns {string}
+ */
+export function formatValidationSummary(report) {
+	const pct = Math.round(report.hallucinationRate * 100)
+	const parts = [`Hallucination rate ${pct}%`]
+	if (report.missing.length > 0) parts.push(`- missing: ${report.missing.join(', ')}`)
+	if (report.unexpected.length > 0) parts.push(`- unexpected: ${report.unexpected.join(', ')}`)
+	return parts.join('\n')
+}
+
+/**
  * Formats a concise correction prompt when H_r exceeds maxHallucinationRate.
  * @param {{ hallucinationRate: number, missing: string[], unexpected: string[] }} report
  * @returns {string}
@@ -81,7 +109,9 @@ export function buildValidationCorrectionPrompt(report) {
 	const parts = [`@validate mismatch (H_r = ${pct}%):`]
 	if (report.missing.length > 0) parts.push(`- missing: ${report.missing.join(', ')}`)
 	if (report.unexpected.length > 0) parts.push(`- unexpected: ${report.unexpected.join(', ')}`)
-	parts.push('Re-emit your response with an exact ---boundary:@validate--- block listing every emitted target.')
+	parts.push(
+		'Re-emit your ENTIRE response including ALL file/command boundary blocks PLUS an exact ---boundary:@validate--- block listing every emitted target.'
+	)
 	return parts.join('\n')
 }
 

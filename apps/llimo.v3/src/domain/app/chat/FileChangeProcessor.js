@@ -75,7 +75,7 @@ export async function* processFileChanges(session, parsed, UI) {
 	if (filesToSave.length === 0) return 0
 
 	yield show(t(UI.files_to_save), 'success')
-	for (const file of filesToSave) yield show(file.filename)
+	for (const file of filesToSave) yield show(`- ${file.filename}`)
 
 	if (!session.autoVerify) {
 		const res = yield ask('confirm', {

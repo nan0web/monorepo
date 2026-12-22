@@ -40,15 +40,26 @@ export class AiStrategyModel extends ModelAsApp {
 		guideFile: '  File: .agent/strategy (fields: {$fields})',
 	}
 
+	static presets = {
+		cheap: [
+			'deepseek/deepseek-v4.1-flash-1214@openrouter',
+			'Qwen/Qwen4-35B-A3B@hetzner',
+			'openai/gpt-6-luna@openrouter',
+			'zai-org/GLM-5.3@hetzner',
+		],
+		private: [
+			'Qwen/Qwen4-35B-A3B@hetzner',
+			'zai-org/GLM-5.3@hetzner',
+		],
+	}
+
 	static cascadeQueue = {
 		help: 'Priority target queue of models (array)',
 		default: [
 			'gpt-oss-120b@cerebras',
-			'glm-4.7@cerebras',
-			'llama3.1-8b@cerebras',
-			'deepseek/deepseek-v4-flash:free@openrouter',
-			'nvidia/nemotron-3-nano-30b-a3b:free@openrouter',
-			'openai/gpt-5.4-nano@openrouter'
+			'zai-glm-4.7@cerebras',
+			'Qwen/Qwen4-35B-A3B@hetzner',
+			'openai/gpt-5.4-nano@openrouter',
 		],
 		type: 'array',
 	}
@@ -358,32 +369,99 @@ export class StrategyRemoveModel extends ModelAsApp {
 }
 
 /**
- * StrategyEditModel — Interactive editing of the full strategy.
+ * StrategyEditModel — Interactive select-based editing of the strategy queue and settings.
  */
 export class StrategyEditModel extends ModelAsApp {
 	static alias = 'edit'
+	static UI = {
+		configFile: 'Config file: {path}',
+		menuHelp: 'AI Strategy Configuration (select item to edit):',
+		itemHelp: 'Action for {model}:',
+		pickModelHelp: 'Select model@provider:',
+		manualModelHelp: 'Enter model@provider:',
+		addOption: '+ Add model',
+		saveOption: '✔ Save & Exit',
+		cancelOption: '✖ Cancel',
+		backOption: '← Back',
+	}
 
 	constructor(data = {}, options = {}) {
 		super(data, options)
 	}
 
-	async *run() {
-		const { t, db } = /** @type {any} */ (this._)
-		const strategy = await AiStrategyModel.loadFromDb(db)
-
-		const res = yield ask('strategy', AiStrategyModel, {
-			value: strategy.toPayload()
-		})
-		if (res.cancelled) {
-			yield show(t(AiStrategyModel.UI.noChanges), 'info')
-			return result({ status: 'cancelled' })
+	async *pickModel(ai, existing = []) {
+		const { t } = /** @type {any} */ (this._)
+		const map = typeof ai?.getModelsMap === 'function' ? ai.getModelsMap() : ai?.models
+		const all = map instanceof Map ? [...map.keys()].filter((k) => !existing.includes(k)) : []
+		if (all.length > 0) {
+			const options = [...all.map((m) => ({ title: m, value: m })), { title: '✎ Custom model@provider...', value: '__manual__' }, { title: t(StrategyEditModel.UI.backOption), value: '' }]
+			const picked = yield ask('select', { help: t(StrategyEditModel.UI.pickModelHelp), options, default: '' })
+			if (picked?.cancelled || !picked?.value) return null
+			if (picked.value !== '__manual__') return picked.value
 		}
+		const manual = yield ask('text', { help: t(StrategyEditModel.UI.manualModelHelp), default: '' })
+		const val = String(manual?.value || '').trim()
+		return !manual?.cancelled && val ? val : null
+	}
 
-		const updated = new AiStrategyModel(res.value || res.body || {})
-		await updated.saveToDb(db)
+	async *editItem(idx, strategy, ai) {
+		const { t } = /** @type {any} */ (this._)
+		const q = strategy.cascadeQueue
+		const options = []
+		if (idx > 0) options.push({ title: '↑ Move up', value: 'up' })
+		if (idx < q.length - 1) options.push({ title: '↓ Move down', value: 'down' })
+		options.push({ title: '⇄ Replace model', value: 'replace' }, { title: '✕ Remove', value: 'remove' }, { title: t(StrategyEditModel.UI.backOption), value: 'back' })
+		const act = yield ask('select', { help: t(StrategyEditModel.UI.itemHelp, { model: q[idx] }), options, default: 'back' })
+		if (act?.cancelled || !act?.value || act.value === 'back') return
+		if (act.value === 'up' && idx > 0) [q[idx - 1], q[idx]] = [q[idx], q[idx - 1]]
+		else if (act.value === 'down' && idx < q.length - 1) [q[idx + 1], q[idx]] = [q[idx], q[idx + 1]]
+		else if (act.value === 'remove') q.splice(idx, 1)
+		else if (act.value === 'replace') {
+			const nextModel = yield* this.pickModel(ai, q)
+			if (nextModel) q[idx] = nextModel
+		}
+	}
 
-		yield show(t(AiStrategyModel.UI.saved), 'success')
-		return result({ status: 'ok', strategy: updated.toPayload() })
+	async *run() {
+		const { t, db, ai } = /** @type {any} */ (this._)
+		const { strategy, source } = await AiStrategyModel.loadWithSource(db)
+		const targetPath = source !== 'defaults' ? source : AiStrategyModel.resolveSourcePath(db, '.agent/strategy')
+		yield show(t(StrategyEditModel.UI.configFile, { path: targetPath }), 'info')
+
+		while (true) {
+			const options = [
+				...strategy.cascadeQueue.map((m, i) => ({ title: `${i + 1}. ${m}`, value: `item:${i}` })),
+				{ title: t(StrategyEditModel.UI.addOption), value: 'add' },
+				{ title: `⚙ skipValidate: ${strategy.skipValidate}`, value: 'toggleSkip' },
+				{ title: `⚙ hallucinationAction: ${strategy.hallucinationAction}`, value: 'cycleAction' },
+				{ title: t(StrategyEditModel.UI.saveOption), value: 'save' },
+				{ title: t(StrategyEditModel.UI.cancelOption), value: 'cancel' },
+			]
+			const choice = yield ask('select', { help: t(StrategyEditModel.UI.menuHelp), options, default: 'save' })
+			if (choice?.cancelled || choice?.value === 'cancel') {
+				yield show(t(AiStrategyModel.UI.noChanges), 'info')
+				return result({ status: 'cancelled' })
+			}
+			if (choice.value === 'save') {
+				await strategy.saveToDb(db)
+				yield show(t(AiStrategyModel.UI.saved), 'success')
+				return result({ status: 'ok', strategy: strategy.toPayload() })
+			}
+			if (choice.value === 'toggleSkip') strategy.skipValidate = !strategy.skipValidate
+			else if (choice.value === 'cycleAction') {
+				const act = yield ask('select', {
+					help: 'Select hallucinationAction:',
+					options: ['retry_then_fallback', 'skip_to_next', 'abort'].map((v) => ({ title: v, value: v })),
+					default: strategy.hallucinationAction,
+				})
+				if (!act?.cancelled && act?.value) strategy.hallucinationAction = act.value
+			} else if (choice.value === 'add') {
+				const model = yield* this.pickModel(ai, strategy.cascadeQueue)
+				if (model) strategy.cascadeQueue.push(model)
+			} else if (String(choice.value).startsWith('item:')) {
+				yield* this.editItem(Number(choice.value.slice(5)), strategy, ai)
+			}
+		}
 	}
 }
 

@@ -2,7 +2,7 @@ import { show, ask, result, progress } from '@nan0web/ui'
 import { AiStrategyModel } from '../../strategy/AiStrategyModel.js'
 import { StrictBoundaryInterpreter } from '../../../utils/StrictBoundaryInterpreter.js'
 import { StatsLogger } from '../../../utils/StatsLogger.js'
-import { evaluateValidation, buildValidationCorrectionPrompt } from '../commands/ValidateCommand.js'
+import { evaluateValidation, buildValidationCorrectionPrompt, formatValidationSummary, isReadOnlyDiscovery } from '../commands/ValidateCommand.js'
 
 /**
  * Resolves model info via `ai.findModel()`, parsing `<modelId>@<provider>` before falling back to openrouter.
@@ -68,14 +68,13 @@ function formatProviderError(err) {
 async function computeAndLogUsage(session, modelInfo, messages, tempAnswer, elapsed, stream, validation) {
 	const rawUsage = (await stream.usage) || { promptTokens: 0, completionTokens: 0 }
 	const usage = {
-		promptTokens: typeof rawUsage.promptTokens === 'number' && !Number.isNaN(rawUsage.promptTokens)
-			? rawUsage.promptTokens : Math.ceil(JSON.stringify(messages).length / 4),
-		completionTokens: typeof rawUsage.completionTokens === 'number' && !Number.isNaN(rawUsage.completionTokens)
-			? rawUsage.completionTokens : Math.ceil(tempAnswer.length / 4),
+		promptTokens: typeof rawUsage.promptTokens === 'number' && !Number.isNaN(rawUsage.promptTokens) ? rawUsage.promptTokens : Math.ceil(JSON.stringify(messages).length / 4),
+		completionTokens: typeof rawUsage.completionTokens === 'number' && !Number.isNaN(rawUsage.completionTokens) ? rawUsage.completionTokens : Math.ceil(tempAnswer.length / 4),
+		cacheTokens: typeof rawUsage.cachedInputTokens === 'number' && !Number.isNaN(rawUsage.cachedInputTokens) ? rawUsage.cachedInputTokens : (typeof rawUsage.cacheReadInputTokens === 'number' && !Number.isNaN(rawUsage.cacheReadInputTokens) ? rawUsage.cacheReadInputTokens : null),
 	}
 	const speed = elapsed > 0 ? (usage.promptTokens + usage.completionTokens) / elapsed : 0
 	const cost = typeof modelInfo.pricing?.calc === 'function'
-		? modelInfo.pricing.calc({ inputTokens: usage.promptTokens, outputTokens: usage.completionTokens }) : 0
+		? modelInfo.pricing.calc({ inputTokens: usage.promptTokens, outputTokens: usage.completionTokens, cachedInputTokens: usage.cacheTokens ?? 0 }) : 0
 	const vFields = {
 		hallucinationRate: validation.hallucinationRate,
 		missingCount: validation.missing.length,
@@ -115,14 +114,15 @@ export async function* processInput(session, ctx, UI, inputSchema) {
 	}
 
 	await session.logTrace({ type: 'prompt', content: session.input })
+	yield progress(t(UI.packing_input), 0)
 	const promptText = await session.packInput(session.input)
+	yield progress(t(UI.packing_input), 0, { stop: 'hide' })
 
 	if (session.injectedFiles.size > 0) {
 		let totalBytes = 0
 		for (const bytes of session.injectedFiles.values()) totalBytes += bytes
 		yield show(t(UI.injected_files_summary, { count: session.injectedFiles.size, bytes: totalBytes }), 'success')
 	}
-	yield show(t(UI.session_logs_saved, { path: session._currentDb.location('') }), 'info')
 	await session._currentDb.saveDocument('prompt.md', promptText)
 
 	if (ctx.messages.length === 0 || ctx.messages[ctx.messages.length - 1].content !== promptText) {
@@ -133,7 +133,18 @@ export async function* processInput(session, ctx, UI, inputSchema) {
 	let queue = session.model ? [session.model] : strategy.cascadeQueue
 	if (session._currentModelIndex > 0 && !session.model) queue = queue.slice(session._currentModelIndex)
 	if (queue.length === 0) return yield show(t(UI.no_strategic_cascade), 'error'), false
-	if (ai?.refreshModels && !ai._modelsRefreshed) { ai._modelsRefreshed = true; try { await ai.refreshModels() } catch {} }
+	if (ai?.refreshModels && !ai._modelsRefreshed) {
+		ai._modelsRefreshed = true
+		const refreshKey = db.mounts?.has?.('~') ? '~/models-refresh' : '@local/models-refresh'
+		const lastRefresh = Number((await db.loadDocument(refreshKey).catch(() => null))?.updatedAt || 0)
+		const currentModels = typeof ai?.getModelsMap === 'function' ? ai.getModelsMap() : ai?.models
+		const modelsEmpty = currentModels instanceof Map && currentModels.size === 0
+		if (modelsEmpty || !lastRefresh || Date.now() - lastRefresh >= 12 * 60 * 60 * 1000) {
+			yield progress(t(UI.refreshing_models), 0)
+			try { await ai.refreshModels(); await db.saveDocument(refreshKey, { updatedAt: Date.now() }) } catch {}
+			yield progress(t(UI.refreshing_models), 0, { stop: 'hide' })
+		}
+	}
 
 	for (const currentModelId of queue) {
 		const maxHallucinationRetries = strategy.hallucinationAction === 'retry_then_fallback' ? Math.max(0, strategy.hallucinationMaxRetries) : 0
@@ -141,7 +152,9 @@ export async function* processInput(session, ctx, UI, inputSchema) {
 		while (true) {
 			try {
 				const modelInfo = resolveModelInfo(ai, currentModelId)
+				yield progress(t(UI.building_prompt), 0)
 				const systemPrompt = await session.buildSystemPrompt()
+				yield progress(t(UI.building_prompt), 0, { stop: 'hide' })
 				const messages = [
 					{ role: 'system', content: systemPrompt || 'You are an autonomous AI coding assistant. Respond ONLY in strict boundary format: ---boundary:filename--- contents ---boundary---' },
 					...ctx.extraSystemMessages,
@@ -157,12 +170,11 @@ export async function* processInput(session, ctx, UI, inputSchema) {
 				}
 
 				const promptBytes = messages.reduce((acc, m) => acc + Buffer.byteLength(m.content || '', 'utf8'), 0)
-				yield show(t(UI.prompt_details, { bytes: promptBytes, tokens: estimatedTokens }), 'info')
-				const estCostText =
-					typeof modelInfo.pricing?.calc === 'function'
-						? ` (est. cost: $${modelInfo.pricing.calc({ inputTokens: estimatedTokens, outputTokens: 0 }).toFixed(6)})`
-						: ''
-				yield show(t(UI.trying_model, { modelId: currentModelId }) + estCostText, 'info')
+				yield progress(t(UI.prompt_details, { bytes: promptBytes.toLocaleString('en-US'), tokens: estimatedTokens.toLocaleString('en-US') }), 0, { stop: 'hide' })
+				const estCostText = typeof modelInfo.pricing?.calc === 'function'
+					? ` ~ $${modelInfo.pricing.calc({ inputTokens: estimatedTokens, outputTokens: 0 }).toFixed(6)}` : ''
+				const modelPrefix = retriesUsed > 0 ? `${'  '.repeat(retriesUsed)}↳ ` : '◆ '
+				yield show(modelPrefix + t(UI.trying_model, { modelId: currentModelId }) + estCostText, 'info')
 				await session._currentDb.saveDocument('messages.jsonl', messages)
 
 				const stream = await ai.streamText(modelInfo, messages)
@@ -173,7 +185,7 @@ export async function* processInput(session, ctx, UI, inputSchema) {
 					tempAnswer += delta
 					yield progress(t(UI.streaming), tempAnswer.length)
 				}
-				yield progress(t(UI.streaming_finished), 0, { stop: true })
+				yield progress(t(UI.streaming_finished), 0, { stop: 'hide' })
 
 				const elapsed = (Date.now() - start) / 1000
 				await session._currentDb.saveFile('response.md', tempAnswer)
@@ -182,16 +194,13 @@ export async function* processInput(session, ctx, UI, inputSchema) {
 
 				const validation = evaluateValidation(parsed.files, strategy.skipValidate)
 				const { usage, cost } = await computeAndLogUsage(session, modelInfo, messages, tempAnswer, elapsed, stream, validation)
-				yield show(t(UI.metrics_summary, {
-					promptTokens: usage.promptTokens, completionTokens: usage.completionTokens,
-					duration: elapsed.toFixed(2), cost: cost.toFixed(6),
-				}))
+				yield show(t(UI.metrics_summary, StatsLogger.formatMetrics(usage, elapsed, cost)))
 
-				if (validation.hallucinationRate > strategy.maxHallucinationRate) {
-					const correction = buildValidationCorrectionPrompt(validation)
-					yield show(correction, 'warn')
+				if (!isReadOnlyDiscovery(parsed.files) && validation.hallucinationRate > strategy.maxHallucinationRate) {
+					yield show(formatValidationSummary(validation), 'warn')
 					if (strategy.hallucinationAction === 'abort') return result({ ok: false, error: 'hallucination_rate_exceeded', ...validation })
 					if (retriesUsed < maxHallucinationRetries) {
+						const correction = buildValidationCorrectionPrompt(validation)
 						retriesUsed++
 						ctx.messages.push({ role: 'assistant', content: tempAnswer }, { role: 'user', content: correction })
 						continue
@@ -244,13 +253,14 @@ export async function* processRequests(session, parsed, modifiedFiles, ctx, UI) 
 		const CommandClass = session.commandsRegistry.get(commandAlias)
 		if (CommandClass) {
 			const targets = file.content.split('\n').map((x) => x.trim()).filter(Boolean).join(', ')
-			yield show(t(UI.executing_command, { command: `${file.filename} ${targets}` }), 'info')
+			yield progress(t(UI.executing_command, { command: `${file.filename} ${targets}` }), 0)
 			const cmdResult = yield* new CommandClass(session, file).run()
+			yield progress(t(UI.executing_command, { command: `${file.filename} ${targets}` }), 0, { stop: 'hide' })
 			if (commandAlias === 'workflow') {
 				if (Array.isArray(cmdResult.data)) ctx.extraSystemMessages.push(...cmdResult.data)
 			} else {
 				agentCommandOutputs.push(cmdResult.data)
-				yield show(t(UI.command_succeeded, { output: `${file.filename} ${targets}` }), 'success')
+				yield progress(t(UI.command_succeeded, { output: `${file.filename} ${targets}` }), 0, { stop: 'hide' })
 			}
 			continue
 		}
@@ -258,27 +268,15 @@ export async function* processRequests(session, parsed, modifiedFiles, ctx, UI) 
 		for (const cmdText of file.content.split('\n').map((l) => l.trim()).filter(Boolean)) {
 			let shouldExecute = whitelist.includes(cmdText)
 			if (!shouldExecute) {
-				const res = yield ask('confirm', {
-					help: t(UI.confirm_execute_command, { command: cmdText }),
-					type: 'boolean',
-					hint: 'confirm',
-					default: false,
-				})
+				const res = yield ask('confirm', { help: t(UI.confirm_execute_command, { command: cmdText }), type: 'boolean', hint: 'confirm', default: false })
 				shouldExecute = Boolean(res && !res.cancelled && res.value === true)
 			}
-			if (!shouldExecute) {
-				yield show(t(UI.skipped_command, { command: cmdText }), 'warn')
-				continue
-			}
-			yield show(t(UI.executing_command, { command: cmdText }), 'info')
+			if (!shouldExecute) { yield show(t(UI.skipped_command, { command: cmdText }), 'warn'); continue }
+			yield progress(t(UI.executing_command, { command: cmdText }), 0)
 			const out = await os.executeCommand(cmdText)
+			yield progress(t(UI.executing_command, { command: cmdText }), 0, { stop: 'hide' })
 			await session.logTrace({ type: 'command', cmd: cmdText, code: out.code, output: out.stdout || out.stderr })
-			yield show(
-				out.code === 0
-					? t(UI.command_succeeded, { output: out.stdout })
-					: t(UI.command_failed, { code: out.code, output: out.stderr || out.stdout }),
-				out.code === 0 ? 'success' : 'error'
-			)
+			yield show(out.code === 0 ? t(UI.command_succeeded, { output: out.stdout }) : t(UI.command_failed, { code: out.code, output: out.stderr || out.stdout }), out.code === 0 ? 'success' : 'error')
 		}
 	}
 
@@ -290,7 +288,7 @@ export async function* processRequests(session, parsed, modifiedFiles, ctx, UI) 
 		}
 		session.input = agentCommandOutputs.join('\n---\n')
 		ctx.singleShot = false
-		yield show('Agent commands output collected. Sending back to dialog loop.', 'info')
+		yield progress('Agent commands output collected. Sending back to dialog loop.', 0, { stop: 'hide' })
 		return false
 	}
 	return true
