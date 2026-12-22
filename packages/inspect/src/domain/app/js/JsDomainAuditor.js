@@ -224,9 +224,24 @@ export class JsDomainAuditor extends DomainAuditor {
 		}
 
 		const allFiles = await this._collectJsFiles(srcDir)
+		const pkgPath = this._.db.resolveSync(this.dir, 'package.json')
+		const pkg = await this._.db.loadDocument(pkgPath).catch(() => null)
+		const isI18nPkg = pkg?.name === '@nan0web/i18n'
+		let uiFile = ''
 
 		for (const file of allFiles) {
 			const normalizedFile = file.replace(/\\/g, '/')
+			if (
+				!isI18nPkg &&
+				(normalizedFile.includes('/src/i18n/') ||
+					normalizedFile.startsWith('src/i18n/') ||
+					normalizedFile.includes('/src/locales/') ||
+					normalizedFile.startsWith('src/locales/'))
+			) {
+				const error = t(DomainAuditor.UI.bespoke_i18n_dir, { file })
+				errors.push({ file, error, check: 'bespoke_i18n_dir' })
+				yield show(error, 'error')
+			}
 			const isDomain =
 				normalizedFile.includes('/src/domain/') ||
 				normalizedFile.startsWith('src/domain/') ||
@@ -234,6 +249,12 @@ export class JsDomainAuditor extends DomainAuditor {
 
 			const val = await this._.db.loadDocument(file).catch(() => '')
 			const content = typeof val === 'string' ? val : val && val.toString ? val.toString() : ''
+			if (
+				!uiFile &&
+				(/\bextends\s+ModelAsApp\b/.test(content) || /\bstatic\s+UI\s*=/.test(content))
+			) {
+				uiFile = file
+			}
 			const lines = content.split('\n')
 
 			// Parse classes in file for Model-as-Schema validation
@@ -397,6 +418,21 @@ export class JsDomainAuditor extends DomainAuditor {
 					errors.push({ file, error, check: 'regex_in_loop' })
 					yield show(error, 'warn')
 				}
+
+				if (!isI18nPkg && /\b(locale|lang|loc)\s*===\s*['"][a-z]{2}['"]\s*\?/.test(line)) {
+					const error = t(DomainAuditor.UI.locale_branching_found, { file, line: i + 1 })
+					errors.push({ file, line: i + 1, error, check: 'locale_branching_found' })
+					yield show(error, 'error')
+				}
+			}
+		}
+
+		if (uiFile && pkg && !isI18nPkg && !this.config?.skip?.i18n) {
+			const genI18n = this._checkPackageI18n(pkg, uiFile, errors, t)
+			while (true) {
+				const step = await genI18n.next()
+				if (step.done) break
+				yield step.value
 			}
 		}
 
@@ -406,6 +442,38 @@ export class JsDomainAuditor extends DomainAuditor {
 
 		return {
 			domain: { violations: [...errors] },
+		}
+	}
+
+	/**
+	 * Verifies that packages with ModelAsApp / static UI declare @nan0web/i18n and data/_/t.
+	 * @param {Record<string, any>} pkg
+	 * @param {string} uiFile
+	 * @param {import('./DomainAuditor.js').DomainError[]} errors
+	 * @param {import('@nan0web/i18n').TFunction} t
+	 * @returns {AsyncGenerator<import('@nan0web/ui').Intent, void, any>}
+	 */
+	async *_checkPackageI18n(pkg, uiFile, errors, t) {
+		const deps = { ...(pkg.dependencies || {}), ...(pkg.devDependencies || {}) }
+		if (!deps['@nan0web/i18n']) {
+			const error = t(DomainAuditor.UI.missing_i18n_dep, {})
+			errors.push({ file: 'package.json', error, check: 'missing_i18n_dep' })
+			yield show(error, 'error')
+		}
+		const candidates = ['data/_/t', 'data/uk/_/t', 'data/en/_/t', 'data/uk/t', 'data/en/t']
+		let hasDataT = false
+		for (const rel of candidates) {
+			const p = this._.db.resolveSync(this.dir, rel)
+			const doc = await this._.db.loadDocument(p).catch(() => null)
+			if (doc && typeof doc === 'object') {
+				hasDataT = true
+				break
+			}
+		}
+		if (!hasDataT) {
+			const error = t(DomainAuditor.UI.missing_i18n_data, { file: uiFile })
+			errors.push({ file: 'data/_/t', error, check: 'missing_i18n_data' })
+			yield show(error, 'error')
 		}
 	}
 }

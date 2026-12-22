@@ -170,4 +170,44 @@ export class MyModel extends Model {
 
 		assert.equal(result.data.success, true)
 	})
+
+	it('detects bespoke src/i18n/ directory and hardcoded locale branching', async () => {
+		const db = new DB({
+			predefined: [
+				['src/i18n/uk.js', 'export const uk = { ok: "Так" }\n'],
+				[
+					'src/App.js',
+					'export class App {\n\tlabel(loc) {\n\t\treturn loc === "en" ? "Yes" : "Так"\n\t}\n}\n',
+				],
+			],
+		})
+		await db.connect()
+
+		const auditor = new JsDomainAuditor({ dir: '.' }, { db, t: (key) => key })
+		const { result } = await drainGenerator(auditor.run())
+
+		assert.equal(result.data.success, false)
+		assert.ok(result.data.errors.some((e) => e.check === 'bespoke_i18n_dir'))
+		assert.ok(result.data.errors.some((e) => e.check === 'locale_branching_found'))
+	})
+
+	it('detects missing @nan0web/i18n and data/_/t for packages with ModelAsApp', async () => {
+		const db = new DB({
+			predefined: [
+				['package.json', { name: '@nan0web/demo', dependencies: { '@nan0web/ui': 'workspace:*' } }],
+				[
+					'src/App.js',
+					'export class DemoApp extends ModelAsApp {\n\tstatic UI = { title: "Demo" }\n}\n',
+				],
+			],
+		})
+		await db.connect()
+
+		const auditor = new JsDomainAuditor({ dir: '.' }, { db, t: (key) => key })
+		const { result } = await drainGenerator(auditor.run())
+
+		assert.equal(result.data.success, false)
+		assert.ok(result.data.errors.some((e) => e.check === 'missing_i18n_dep'))
+		assert.ok(result.data.errors.some((e) => e.check === 'missing_i18n_data'))
+	})
 })

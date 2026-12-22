@@ -34,6 +34,14 @@ export class DomainAuditor extends AuditorModel {
 			"Hardcoded initialization 'this.{field} = ...' over super(data, options) in {file} ({className}). Use '/** @type {...} Description */ this.{field}' declaration only.",
 		duplicate_underscore_field:
 			"Duplicate schema field 'this._.{field}' in constructor of {file} ({className}). Schema fields belong on 'this', not 'this._'.",
+		bespoke_i18n_dir:
+			"Bespoke i18n dictionary '{file}' is forbidden. Use data/_/t.nan0 and @nan0web/i18n (I18nDb) instead.",
+		missing_i18n_data:
+			"Package with ModelAsApp / static UI in '{file}' is missing data/_/t dictionary.",
+		missing_i18n_dep:
+			"Package with ModelAsApp / static UI is missing '@nan0web/i18n' dependency in package.json.",
+		locale_branching_found:
+			'Hardcoded locale branching in {file} (line {line}). Resolve translations via I18nDb / t() instead.',
 		platform_not_detected: 'Platform not detected. Skipping domain checks.',
 		domain_ok: 'Domain/UI separation: OK',
 	}

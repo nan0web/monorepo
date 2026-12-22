@@ -56,10 +56,19 @@ export class JsDomainAuditor extends DomainAuditor {
      * @param {import('../DomainAuditor.js').DomainError[]} errors
      * @param {import('@nan0web/i18n').TFunction} t
      */
-    checkPlatformDomain(errors: import("../DomainAuditor.js").DomainError[], t: import("@nan0web/i18n").TFunction): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent, {
+    checkPlatformDomain(errors: import("../DomainAuditor.js").DomainError[], t: import("@nan0web/i18n").TFunction): AsyncGenerator<void | import("@nan0web/ui/src/core/Intent.js").ShowIntent | (import("@nan0web/ui/src/core/Intent.js").AskIntent & import("@nan0web/ui").IntentBase) | (import("@nan0web/ui/src/core/Intent.js").ProgressIntent & import("@nan0web/ui").IntentBase) | (import("@nan0web/ui/src/core/Intent.js").LogIntent & import("@nan0web/ui").IntentBase) | (import("@nan0web/ui/src/core/Intent.js").RenderIntent & import("@nan0web/ui").IntentBase) | (import("@nan0web/ui").AgentIntent & import("@nan0web/ui").IntentFiles & import("@nan0web/ui").IntentBase) | (import("@nan0web/ui/src/core/Intent.js").ResultIntent & import("@nan0web/ui").IntentBase), {
         domain: {
             violations: import("../DomainAuditor.js").DomainError[];
         };
     }, unknown>;
+    /**
+     * Verifies that packages with ModelAsApp / static UI declare @nan0web/i18n and data/_/t.
+     * @param {Record<string, any>} pkg
+     * @param {string} uiFile
+     * @param {import('./DomainAuditor.js').DomainError[]} errors
+     * @param {import('@nan0web/i18n').TFunction} t
+     * @returns {AsyncGenerator<import('@nan0web/ui').Intent, void, any>}
+     */
+    _checkPackageI18n(pkg: Record<string, any>, uiFile: string, errors: any[], t: import("@nan0web/i18n").TFunction): AsyncGenerator<import("@nan0web/ui").Intent, void, any>;
 }
 import { DomainAuditor } from '../DomainAuditor.js';

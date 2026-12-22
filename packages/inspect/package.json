@@ -41,6 +41,10 @@
     "./domain/ast/FastApiDiscovery": {
       "import": "./src/domain/ast/FastApiDiscovery.js",
       "types": "./types/domain/ast/FastApiDiscovery.d.ts"
+    },
+    "./domain/ast/CallGraphIndex": {
+      "import": "./src/domain/ast/CallGraphIndex.js",
+      "types": "./types/domain/ast/CallGraphIndex.d.ts"
     }
   },
   "scripts": {
