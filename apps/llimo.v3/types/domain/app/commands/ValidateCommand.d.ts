@@ -9,7 +9,8 @@ export function isReadOnlyDiscovery(files: Array<{
 }>): boolean;
 /**
  * Normalizes a boundary target name for @validate comparison.
- * Trims whitespace, strips leading './', and drops ':startLine:lineCount'.
+ * Trims whitespace, strips leading './', keeps bare command alias for '@cmd args',
+ * and drops ':startLine:lineCount'.
  * @param {string} raw
  * @returns {string}
  */

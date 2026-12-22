@@ -44,6 +44,7 @@ describe('PromptBuilder system.md v3 contract', () => {
 				assert.ok(prompt.includes(`@${Cmd.alias}`), `${locale}: missing @${Cmd.alias} in TOOLS_MD`)
 			}
 			assert.ok(prompt.includes('<<<<<<< SEARCH'), `${locale}: missing SEARCH/REPLACE docs`)
+			assert.ok(prompt.includes('---boundary:@ls---'), `${locale}: missing @ls boundary example`)
 			assert.ok(prompt.includes('---boundary:@validate---'), `${locale}: missing @validate docs`)
 			assert.ok(prompt.includes('startLine:lineCount'), `${locale}: missing line-range docs`)
 		}
@@ -52,5 +53,26 @@ describe('PromptBuilder system.md v3 contract', () => {
 		const ukTokens = Math.ceil(ukPrompt.length / 3)
 		assert.ok(enTokens <= 1000, `en prompt token budget exceeded: ${enTokens}`)
 		assert.ok(ukTokens <= 2000, `uk prompt token budget exceeded: ${ukTokens}`)
+	})
+
+	it('loads workflows lazily only when requested via workflow or pipeline flag', async () => {
+		const db = createMockDb({
+			'@data/uk/system.md': 'SYS\n<!--WORKFLOWS_INDEX-->',
+			'@data/uk/workflows/nan0web.md': 'NAN0WEB_BODY',
+			'@data/uk/workflows/code-style.md': 'STYLE_BODY',
+		})
+		const builder = new PromptBuilder({ db, commands: [] })
+
+		const compact = await builder.buildSystemPrompt('uk', { input: 'check src' })
+		assert.ok(!compact.includes('NAN0WEB_BODY'))
+		assert.ok(!compact.includes('STYLE_BODY'))
+
+		const explicit = await builder.buildSystemPrompt('uk', { workflow: ['code-style.md'] })
+		assert.ok(explicit.includes('STYLE_BODY'))
+		assert.ok(!explicit.includes('NAN0WEB_BODY'))
+
+		const piped = await builder.buildSystemPrompt('uk', { pipeline: true })
+		assert.ok(piped.includes('NAN0WEB_BODY'))
+		assert.ok(piped.includes('STYLE_BODY'))
 	})
 })

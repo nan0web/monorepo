@@ -1,23 +1,18 @@
 import { AgentsDocument } from '@nan0web/cnai'
 
 function isTestRuntime() {
-	return (
-		typeof globalThis.it === 'function' ||
-		process.env.NODE_ENV === 'test' ||
-		process.argv.some((arg) => arg.includes('test'))
-	)
+	return typeof globalThis.it === 'function' || process.env.NODE_ENV === 'test' || process.argv.some((a) => a.includes('test'))
 }
 
 /**
  * PromptBuilder — composes system prompt, workflows, and cascading AGENTS.md rules.
  */
 export class PromptBuilder {
-	/**
-	 * @param {{ db?: any, t?: Function, pipelinePhase?: string, pipelineWorkflows?: string[], workspaceRoot?: string, commands?: Array<any> }} [options]
-	 */
+	/** @param {{ db?: any, t?: Function, pipeline?: boolean, pipelinePhase?: string, pipelineWorkflows?: string[], workspaceRoot?: string, commands?: Array<any> }} [options] */
 	constructor(options = {}) {
 		this.db = options.db || null
 		this.t = options.t || ((k) => k)
+		this.pipeline = Boolean(options.pipeline)
 		this.pipelinePhase = options.pipelinePhase
 		this.pipelineWorkflows = options.pipelineWorkflows
 		this.workspaceRoot = options.workspaceRoot
@@ -31,19 +26,14 @@ export class PromptBuilder {
 	 * @returns {{ toolsList: string, toolsMd: string }}
 	 */
 	static buildToolsIndex(commands = []) {
-		const list = []
-		const lines = []
+		const list = [], lines = []
 		for (const Cmd of commands) {
 			if (!Cmd?.alias) continue
 			list.push(`@${Cmd.alias}`)
 			const usage = Cmd.usage || `@${Cmd.alias}`
-			const help = Cmd.help || ''
-			lines.push(help ? `- \`${usage}\` — ${help}` : `- \`${usage}\``)
+			lines.push(Cmd.help ? `- \`${usage}\` — ${Cmd.help}` : `- \`${usage}\``)
 		}
-		return {
-			toolsList: list.join(', '),
-			toolsMd: lines.join('\n'),
-		}
+		return { toolsList: list.join(', '), toolsMd: lines.join('\n') }
 	}
 
 	/**
@@ -56,9 +46,7 @@ export class PromptBuilder {
 		if (!this.db) return empty
 		const app = new AgentsDocument({ path: entryPath, cascade: true }, { db: this.db })
 		for await (const intent of app.run()) {
-			if (intent?.type === 'result' && intent.data) {
-				return intent.data
-			}
+			if (intent?.type === 'result' && intent.data) return intent.data
 		}
 		return empty
 	}
@@ -72,41 +60,13 @@ export class PromptBuilder {
 		let isNan0Web = false
 		try {
 			const rootPkg = await this.db.loadDocument('package.json', {})
-			if (
-				rootPkg?.name &&
-				(rootPkg.name.startsWith('@nan0web/') || rootPkg.name.startsWith('@industrialbank/'))
-			) {
-				isNan0Web = true
-			}
-			if (
-				(await this.db.exists('nan0web.nan0')) ||
-				(await this.db.exists('project.yaml')) ||
-				(await this.db.exists('project.md'))
-			) {
-				isNan0Web = true
-			}
+			if (rootPkg?.name && (rootPkg.name.startsWith('@nan0web/') || rootPkg.name.startsWith('@industrialbank/'))) isNan0Web = true
+			if ((await this.db.exists('nan0web.nan0')) || (await this.db.exists('project.yaml')) || (await this.db.exists('project.md'))) isNan0Web = true
 		} catch {}
-
 		const lowerPrompt = String(input || '').toLowerCase()
-		if (Array.isArray(this.pipelineWorkflows)) {
-			return {
-				isNan0Web,
-				isScaffoldRequest: true,
-				currentPhase: this.pipelinePhase || '1-seed',
-			}
-		}
-		if (isTestRuntime()) {
-			return {
-				isNan0Web,
-				isScaffoldRequest: lowerPrompt.includes('створи') || lowerPrompt.includes('create'),
-				currentPhase: '1-seed',
-			}
-		}
-		return {
-			isNan0Web,
-			isScaffoldRequest: false,
-			currentPhase: await this.detectPhaseFromFs(isNan0Web),
-		}
+		if (Array.isArray(this.pipelineWorkflows)) return { isNan0Web, isScaffoldRequest: true, currentPhase: this.pipelinePhase || '1-seed' }
+		if (isTestRuntime()) return { isNan0Web, isScaffoldRequest: lowerPrompt.includes('створи') || lowerPrompt.includes('create'), currentPhase: '1-seed' }
+		return { isNan0Web, isScaffoldRequest: false, currentPhase: await this.detectPhaseFromFs(isNan0Web) }
 	}
 
 	/**
@@ -144,9 +104,9 @@ export class PromptBuilder {
 	}
 
 	/**
-	 * Builds the full system prompt from system.md, workflows, and AGENTS.md cascade.
+	 * Builds the full system prompt from system.md, workflows index, and lazy workflows.
 	 * @param {string} [locale='uk']
-	 * @param {{ input?: string, workflow?: string | string[] }} [ctx]
+	 * @param {{ input?: string, workflow?: string | string[], pipeline?: boolean }} [ctx]
 	 * @returns {Promise<string>}
 	 */
 	async buildSystemPrompt(locale = 'uk', ctx = {}) {
@@ -157,20 +117,7 @@ export class PromptBuilder {
 			if (typeof loaded === 'string') systemMd = loaded
 		} catch {}
 
-		const entries = new Set()
-		const registry = await this.getPlatformRegistry().catch(() => ({ workflows: {} }))
-		for (const wfName of Object.keys(registry.workflows || {})) {
-			entries.add(wfName.endsWith('.md') ? wfName : `${wfName}.md`)
-		}
-		try {
-			for await (const entry of this.db.readDir(`@data/${locale}/workflows`)) {
-				const full = entry?.uri || entry?.path || entry?.name
-				if (!full) continue
-				const name = String(full).split('/').pop() || full
-				if (String(name).endsWith('.md')) entries.add(name)
-			}
-		} catch {}
-
+		const entries = await this.collectWorkflowIndex(locale)
 		const index = entries.size > 0 ? Array.from(entries).map((n) => `- ${n}`).join('\n') : ''
 		const { toolsList, toolsMd } = PromptBuilder.buildToolsIndex(this.commands)
 		let prompt = systemMd
@@ -178,28 +125,7 @@ export class PromptBuilder {
 			.replace('<!--TOOLS_LIST-->', toolsList)
 			.replace('<!--TOOLS_MD-->', toolsMd)
 
-		const wfList = Array.isArray(ctx.workflow)
-			? [...ctx.workflow]
-			: typeof ctx.workflow === 'string'
-				? ctx.workflow.split(',').map((s) => s.trim()).filter(Boolean)
-				: []
-
-		const { isNan0Web, isScaffoldRequest, currentPhase } = await this.detectContext(ctx.input || '')
-		if (Array.isArray(this.pipelineWorkflows)) {
-			for (const wf of this.pipelineWorkflows) {
-				if (!wfList.includes(wf) && !wfList.includes(`${wf}.md`)) wfList.push(wf)
-			}
-		} else if (isNan0Web || isScaffoldRequest) {
-			const base = ['nan0web', 'architecture', 'olm-ui-architecture-core', 'code-style', 'app-pipeline']
-			if (currentPhase === '1-seed') base.push('init-project', 'pipeline-no1-seed')
-			else if (currentPhase === '2-model') base.push('pipeline-no2-model')
-			else if (currentPhase === '3-contract') base.push('pipeline-no3-contract')
-			else base.push('pipeline-no4-adapter', 'pipeline-no5-ui-cli', 'pipeline-no6-ui-chat', 'pipeline-no7-ui-web', 'pipeline-no8-ui-mobile', 'pipeline-no9-qa')
-			for (const wf of base) {
-				if (!wfList.includes(wf) && !wfList.includes(`${wf}.md`)) wfList.push(wf)
-			}
-		}
-
+		const wfList = await this.resolveWorkflowList(ctx)
 		const loadedWorkflows = []
 		for (const wfName of wfList) {
 			const normalized = wfName.endsWith('.md') ? wfName : `${wfName}.md`
@@ -210,6 +136,67 @@ export class PromptBuilder {
 			prompt += '\n\n## Specific Workflows\n' + loadedWorkflows.join('\n\n')
 		}
 		return prompt
+	}
+
+	/**
+	 * Collects compact workflow filenames from platform registry and DB.
+	 * @param {string} locale
+	 * @returns {Promise<Set<string>>}
+	 */
+	async collectWorkflowIndex(locale) {
+		const entries = new Set()
+		const registry = await this.getPlatformRegistry().catch(() => ({ workflows: {} }))
+		for (const wfName of Object.keys(registry.workflows || {})) {
+			entries.add(wfName.endsWith('.md') ? wfName : `${wfName}.md`)
+		}
+		const wfDir = `@data/${locale}/workflows`
+		try {
+			for await (const entry of this.db.readDir(wfDir)) {
+				const full = entry?.uri || entry?.path || entry?.name
+				if (!full) continue
+				const name = String(full).split('/').pop() || full
+				if (String(name).endsWith('.md')) entries.add(name)
+			}
+		} catch {}
+		if (entries.size === 0) {
+			for (const src of [this.db.data, this.db.predefined]) {
+				if (!(src instanceof Map)) continue
+				for (const key of src.keys()) {
+					const k = String(key)
+					if (k.includes(`/workflows/`) && k.endsWith('.md')) {
+						entries.add(k.split('/').pop() || k)
+					}
+				}
+			}
+		}
+		return entries
+	}
+
+	/**
+	 * Resolves workflows to load eagerly: explicit ctx.workflow, pipelineWorkflows, or --pipeline.
+	 * @param {{ input?: string, workflow?: string | string[], pipeline?: boolean }} ctx
+	 * @returns {Promise<string[]>}
+	 */
+	async resolveWorkflowList(ctx = {}) {
+		const wfList = Array.isArray(ctx.workflow)
+			? [...ctx.workflow]
+			: typeof ctx.workflow === 'string'
+				? ctx.workflow.split(',').map((s) => s.trim()).filter(Boolean)
+				: []
+		const usePipeline = Boolean(ctx.pipeline || this.pipeline)
+		const add = (wf) => { if (!wfList.includes(wf) && !wfList.includes(`${wf}.md`)) wfList.push(wf) }
+		if (Array.isArray(this.pipelineWorkflows)) {
+			this.pipelineWorkflows.forEach(add)
+		} else if (usePipeline) {
+			const { currentPhase } = await this.detectContext(ctx.input || '')
+			const base = ['nan0web', 'architecture', 'olm-ui-architecture-core', 'code-style', 'app-pipeline']
+			if (currentPhase === '1-seed') base.push('init-project', 'pipeline-no1-seed')
+			else if (currentPhase === '2-model') base.push('pipeline-no2-model')
+			else if (currentPhase === '3-contract') base.push('pipeline-no3-contract')
+			else base.push('pipeline-no4-adapter', 'pipeline-no5-ui-cli', 'pipeline-no6-ui-chat', 'pipeline-no7-ui-web', 'pipeline-no8-ui-mobile', 'pipeline-no9-qa')
+			base.forEach(add)
+		}
+		return wfList
 	}
 
 	/**
@@ -230,12 +217,11 @@ export class PromptBuilder {
 				if (content) return content
 			}
 		} catch {}
-
 		for (const path of [`@data/${locale}/workflows/${name}`, `@data/en/workflows/${name}`]) {
 			try {
 				if (typeof this.db.stat === 'function') {
 					const s = await this.db.stat(path)
-					if (!s?.exists) continue
+					if (s && !s.exists && !s.isFile) continue
 				}
 				const content = await this.db.loadDocumentAs('.txt', path)
 				if (typeof content === 'string') return content

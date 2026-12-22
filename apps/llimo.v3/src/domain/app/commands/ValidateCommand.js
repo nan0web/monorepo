@@ -18,13 +18,15 @@ export function isReadOnlyDiscovery(files) {
 
 /**
  * Normalizes a boundary target name for @validate comparison.
- * Trims whitespace, strips leading './', and drops ':startLine:lineCount'.
+ * Trims whitespace, strips leading './', keeps bare command alias for '@cmd args',
+ * and drops ':startLine:lineCount'.
  * @param {string} raw
  * @returns {string}
  */
 export function normalizeTargetName(raw) {
 	let name = String(raw || '').trim()
 	if (!name || name.startsWith('#')) return ''
+	if (name.startsWith('@')) return name.split(/\s+/)[0]
 	if (name.startsWith('./')) name = name.slice(2)
 	const rangeMatch = name.match(/^(.+):\d+:\d+$/)
 	if (rangeMatch) name = rangeMatch[1]
@@ -105,12 +107,11 @@ export function formatValidationSummary(report) {
  * @returns {string}
  */
 export function buildValidationCorrectionPrompt(report) {
-	const pct = (report.hallucinationRate * 100).toFixed(1)
-	const parts = [`@validate mismatch (H_r = ${pct}%):`]
-	if (report.missing.length > 0) parts.push(`- missing: ${report.missing.join(', ')}`)
-	if (report.unexpected.length > 0) parts.push(`- unexpected: ${report.unexpected.join(', ')}`)
+	const parts = ['@validate mismatch:']
+	if (report.missing.length > 0) parts.push(`- listed in @validate but missing from response: ${report.missing.join(', ')}`)
+	if (report.unexpected.length > 0) parts.push(`- present in response but missing from @validate: ${report.unexpected.join(', ')}`)
 	parts.push(
-		'Re-emit your ENTIRE response including ALL file/command boundary blocks PLUS an exact ---boundary:@validate--- block listing every emitted target.'
+		'Reply with ONLY the corrected ---boundary:@validate--- block listing every emitted block header (exact file paths or bare command aliases like @ls, @get). One block per item, each ---boundary--- on its own line, no text outside blocks.'
 	)
 	return parts.join('\n')
 }

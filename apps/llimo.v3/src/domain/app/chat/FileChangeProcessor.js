@@ -62,6 +62,18 @@ export function applyPatch(original, patchText) {
 	return patchText
 }
 
+function collectRequestedGetTargets(files) {
+	const targets = new Set()
+	for (const f of files || []) {
+		if (f?.filename !== '@get') continue
+		for (const line of String(f.content || '').split(/\r?\n/)) {
+			const cleaned = line.trim().replace(/^\.\//, '')
+			if (cleaned) targets.add(cleaned)
+		}
+	}
+	return targets
+}
+
 /**
  * Validates and applies file updates from a parsed boundary response.
  * @param {any} session ChatSessionModel instance
@@ -71,8 +83,22 @@ export function applyPatch(original, patchText) {
  */
 export async function* processFileChanges(session, parsed, UI) {
 	const { t, os, db } = session._
-	const filesToSave = parsed.files.filter((f) => f.filename && !f.filename.startsWith('@'))
-	if (filesToSave.length === 0) return 0
+	const requestedReads = collectRequestedGetTargets(parsed.files)
+	const skippedWarnings = new Set()
+	const filesToSave = []
+	for (const f of parsed.files) {
+		if (!f.filename || f.filename.startsWith('@')) continue
+		const normalized = f.filename.trim().replace(/^\.\//, '')
+		if (requestedReads.has(normalized)) {
+			if (!skippedWarnings.has(normalized)) {
+				skippedWarnings.add(normalized)
+				yield show(`Skipped ungrounded write for ${f.filename}: @get requested in the same response.`, 'warn')
+			}
+			continue
+		}
+		filesToSave.push(f)
+	}
+	if (filesToSave.length === 0) return []
 
 	yield show(t(UI.files_to_save), 'success')
 	for (const file of filesToSave) yield show(`- ${file.filename}`)
@@ -109,7 +135,12 @@ export async function* processFileChanges(session, parsed, UI) {
 				filesNotSaved.push(file.filename)
 				continue
 			}
-			await db.saveFile(file.filename, finalContent)
+			const saved = await db.saveFile(file.filename, finalContent)
+			if (saved === false) {
+				yield show(t(UI.syntax_error, { filename: file.filename, error: 'Failed to save file' }), 'error')
+				filesNotSaved.push(file.filename)
+				continue
+			}
 			modifiedFiles.push(file.filename)
 			yield show(t(UI.saved_file, { filename: file.filename }), 'success')
 			await session.logTrace({ type: 'file_save', path: file.filename, bytes: finalContent.length })

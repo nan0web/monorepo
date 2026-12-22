@@ -9,8 +9,10 @@ import { PromptBuilder } from './chat/PromptBuilder.js'
 import { InputPacker } from './chat/InputPacker.js'
 import { TestRunner } from './chat/TestRunner.js'
 import { applyPatch as applyDiffPatch, processFileChanges } from './chat/FileChangeProcessor.js'
-import { processInput, processRequests, loadSessionHistory, logTrace } from './chat/SessionStreamLoop.js'
+import { processInput, processRequests, loadSessionHistory, logTrace, formatSessionSummary } from './chat/SessionStreamLoop.js'
 import { resolveContinueState } from './chat/SessionContinue.js'
+import { MESSAGE_SLICE_HELP } from './chat/MessageSlice.js'
+import { resolveChatHistorySubcommand } from './chat/ChatHistoryCommands.js'
 
 /**
  * ChatSessionModel — thin OLMUI orchestrator delegating to chat/* modules.
@@ -100,6 +102,8 @@ export class ChatSessionModel extends AiModelAsApp {
 	static continue = { help: 'Continue from previous failed/interrupted session', alias: 'c', type: 'boolean', default: false }
 	static from = { help: 'Continue session from message number (1-based)', alias: 'f', type: 'number', default: 0 }
 	static messages = { help: 'List messages in session and select where to continue from', alias: 'm', type: 'boolean', default: false }
+	static msg = { help: MESSAGE_SLICE_HELP, default: '', type: 'string' }
+	static out = { help: 'Output Markdown file path for chat export', default: '', type: 'string' }
 	static verbose = { help: 'Show session logs path and verbose details', alias: 'v', type: 'boolean', default: true }
 
 	/**
@@ -124,6 +128,8 @@ export class ChatSessionModel extends AiModelAsApp {
 		this._promptBuilder = new PromptBuilder({ ...this._, commands: ChatSessionModel.commands })
 		this._inputPacker = new InputPacker({ db: this._.db, os: this._.os, positionals: this._positionals, injectedFiles: this.injectedFiles })
 		this._testRunner = new TestRunner({ db: this._.db, os: this._.os, positionals: this._positionals })
+		const historyMatch = resolveChatHistorySubcommand({ input: data.input ?? this.input, _positionals: data._positionals ?? this._positionals, msg: data.msg ?? this.msg, out: data.out ?? this.out })
+		this._historyCommand = historyMatch ? new historyMatch.Model(historyMatch.subData, options) : null
 	}
 
 	buildSystemPrompt(locale = 'uk') { return this._promptBuilder.buildSystemPrompt(locale, { input: this.input, workflow: this.workflow }) }
@@ -210,6 +216,7 @@ export class ChatSessionModel extends AiModelAsApp {
 	}
 
 	async *run() {
+		if (this._historyCommand) return yield* this._historyCommand.run()
 		const { t, ai, db } = this._
 		if (!ai) throw new Error(t(ChatSessionModel.UI.errorNoAi))
 		if (!db) throw new Error(t(ChatSessionModel.UI.errorNoDb))
@@ -255,6 +262,9 @@ export class ChatSessionModel extends AiModelAsApp {
 				if (outcome === 'break') break; if (outcome === 'continue') continue
 			}
 			this.input = ''; if (ctx.singleShot) break
+		}
+		if (this._sessionStats?.calls > 0) {
+			yield show(formatSessionSummary(this._sessionStats), 'info')
 		}
 		return result({ status: 'ok', id: this.id, savedFiles: this.savedFiles || [] })
 	}

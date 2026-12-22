@@ -4,65 +4,66 @@ import { StrictBoundaryInterpreter } from '../../../utils/StrictBoundaryInterpre
 import { StatsLogger } from '../../../utils/StatsLogger.js'
 import { evaluateValidation, buildValidationCorrectionPrompt, formatValidationSummary, isReadOnlyDiscovery } from '../commands/ValidateCommand.js'
 
-/**
- * Resolves model info via `ai.findModel()`, parsing `<modelId>@<provider>` before falling back to openrouter.
- * @param {any} ai AI engine
- * @param {string} modelId Requested model identifier
- * @returns {{ id: string, provider: string, [key: string]: any }}
- */
+/** Resolves model info via `ai.findModel()`, parsing `<modelId>@<provider>` before falling back to openrouter. */
 export function resolveModelInfo(ai, modelId) {
 	const found = ai?.findModel ? ai.findModel(modelId) : null
 	if (found) return found
-	const raw = String(modelId || '')
-	const atIdx = raw.lastIndexOf('@')
-	if (atIdx > 0 && atIdx < raw.length - 1) {
-		return { id: raw.slice(0, atIdx), provider: raw.slice(atIdx + 1) }
-	}
-	return { id: modelId, provider: 'openrouter' }
+	const raw = String(modelId || ''), atIdx = raw.lastIndexOf('@')
+	return atIdx > 0 && atIdx < raw.length - 1 ? { id: raw.slice(0, atIdx), provider: raw.slice(atIdx + 1) } : { id: modelId, provider: 'openrouter' }
 }
 
-/**
- * Loads conversation history from a session's messages.jsonl.
- * @param {any} sessionDb DBFS instance for the session directory
- * @returns {Promise<Array<{ role: string, content: string }>>}
- */
+/** Loads conversation history from a session's messages.jsonl. */
 export async function loadSessionHistory(sessionDb) {
 	const messages = []
 	try {
 		const raw = await sessionDb.loadDocument('messages.jsonl')
-		if (Array.isArray(raw)) {
-			for (const msg of raw) {
-				if (msg?.role && msg.content) messages.push({ role: msg.role, content: msg.content })
-			}
-		}
+		if (Array.isArray(raw)) for (const m of raw) if (m?.role && m.content) messages.push({ role: m.role, content: m.content })
 	} catch {}
 	if (messages.length > 0 && messages[0].role === 'system') messages.shift()
 	return messages
 }
 
-/**
- * Appends a trace event to session_trace.jsonl.
- * @param {any} currentDb
- * @param {any} event
- * @returns {Promise<void>}
- */
+/** Appends a trace event to session_trace.jsonl. */
 export async function logTrace(currentDb, event) {
 	if (!currentDb) return
-	try {
-		await currentDb.writeDocument('session_trace.jsonl', JSON.stringify({ ts: new Date().toISOString(), ...event }) + '\n')
-	} catch {}
+	try { await currentDb.writeDocument('session_trace.jsonl', JSON.stringify({ ts: new Date().toISOString(), ...event }) + '\n') } catch {}
 }
 
 function formatProviderError(err) {
 	let errMsg = err.message || String(err)
 	const statusCode = err.statusCode || err.status || err.cause?.statusCode || err.cause?.status
 	if (statusCode) errMsg += ` (HTTP ${statusCode})`
-	const responseBody = err.responseBody || err.cause?.responseBody
-	if (responseBody) errMsg += `\nResponse Body: ${responseBody}`
+	const body = err.responseBody || err.cause?.responseBody
+	if (body) errMsg += `\nResponse Body: ${body}`
 	if (err.cause) errMsg += `\nCause: ${err.cause.message || String(err.cause)}`
-	const msg = errMsg.toLowerCase()
-	const isRateLimit = statusCode === 429 || /429|too many|traffic|limit exceeded|rate limit/.test(msg)
+	const isRateLimit = statusCode === 429 || /429|too many|traffic|limit exceeded|rate limit/.test(errMsg.toLowerCase())
 	return isRateLimit ? 'Rate limit exceeded (HTTP 429). Switching to fallback model...' : errMsg
+}
+
+/** Creates an accumulator for session-level LLM usage and cost stats. */
+export function createSessionStats() {
+	return { promptTokens: 0, completionTokens: 0, cacheTokens: 0, cost: 0, calls: 0 }
+}
+
+/** Adds a single LLM call's usage and cost to session stats. */
+export function recordSessionCall(stats, usage, cost = 0) {
+	if (!stats) return
+	stats.calls += 1
+	stats.promptTokens += Number(usage?.promptTokens) || 0
+	stats.completionTokens += Number(usage?.completionTokens) || 0
+	stats.cacheTokens += Number(usage?.cacheTokens) > 0 ? Number(usage.cacheTokens) : 0
+	stats.cost += Number(cost) || 0
+}
+
+/** Formats aggregated session usage and cost as a single summary line. */
+export function formatSessionSummary(stats) {
+	const s = stats || createSessionStats()
+	const cache = s.cacheTokens > 0 ? `${s.cacheTokens.toLocaleString('en-US')}T` : '-'
+	return `Session total (${s.calls} calls): Prompt ${s.promptTokens.toLocaleString('en-US')}T | Completion ${s.completionTokens.toLocaleString('en-US')}T | Cache ${cache} | Cost $${s.cost.toFixed(6)}`
+}
+
+function normalizeCommandKey(alias, content) {
+	return `${alias}:${String(content || '').split(/\r?\n/).map((l) => l.trim().replace(/^\.\//, '')).filter(Boolean).sort().join('\n')}`
 }
 
 async function computeAndLogUsage(session, modelInfo, messages, tempAnswer, elapsed, stream, validation) {
@@ -75,28 +76,19 @@ async function computeAndLogUsage(session, modelInfo, messages, tempAnswer, elap
 	const speed = elapsed > 0 ? (usage.promptTokens + usage.completionTokens) / elapsed : 0
 	const cost = typeof modelInfo.pricing?.calc === 'function'
 		? modelInfo.pricing.calc({ inputTokens: usage.promptTokens, outputTokens: usage.completionTokens, cachedInputTokens: usage.cacheTokens ?? 0 }) : 0
-	const vFields = {
-		hallucinationRate: validation.hallucinationRate,
-		missingCount: validation.missing.length,
-		unexpectedCount: validation.unexpected.length,
-	}
+	const vFields = { hallucinationRate: validation.hallucinationRate, missingCount: validation.missing.length, unexpectedCount: validation.unexpected.length }
 	await StatsLogger.log({
 		modelId: modelInfo.id, provider: modelInfo.provider,
 		inputTokens: usage.promptTokens, outputTokens: usage.completionTokens,
 		speed: Number(speed.toFixed(2)), taskDuration: Number(elapsed.toFixed(2)), cost, ...vFields,
 	}, session.statsBaseDir)
 	await session.logTrace({ type: 'llm_call', model: modelInfo.id, provider: modelInfo.provider, usage, duration: elapsed, cost, ...vFields })
+	if (!session._sessionStats) session._sessionStats = createSessionStats()
+	recordSessionCall(session._sessionStats, usage, cost)
 	return { usage, cost }
 }
 
-/**
- * Gathers user input, builds messages, and streams a valid boundary response across the model queue.
- * @param {any} session ChatSessionModel instance
- * @param {any} ctx ChatSessionContext
- * @param {Record<string, string>} UI
- * @param {any} inputSchema
- * @returns {AsyncGenerator<import('@nan0web/ui').Intent, boolean | string, any>}
- */
+/** Gathers user input, builds messages, and streams a valid boundary response across the model queue. */
 export async function* processInput(session, ctx, UI, inputSchema) {
 	const { db, ai, t } = session._
 	if (!db) return yield show(t(UI.errorNoDb), 'error'), false
@@ -232,26 +224,25 @@ export async function* processInput(session, ctx, UI, inputSchema) {
 	return true
 }
 
-/**
- * Processes agent commands (@ls, @get, @search, @workflow) and @bash blocks.
- * @param {any} session
- * @param {any} parsed
- * @param {string[]} modifiedFiles
- * @param {any} ctx
- * @param {Record<string, string>} UI
- * @returns {AsyncGenerator<import('@nan0web/ui').Intent, boolean | import('@nan0web/ui').ResultIntent, any>}
- */
+/** Processes agent commands (@ls, @get, @search, @workflow) and @bash blocks. */
 export async function* processRequests(session, parsed, modifiedFiles, ctx, UI) {
 	const { t, os } = session._
 	const whitelist = ['pnpm test', 'npm run dev', 'pnpm build', 'npm test']
 	const agentCommandOutputs = []
+	const seenCommands = new Set()
 
 	for (const file of parsed.files) {
-		if (!file.filename?.startsWith('@')) continue
-		if (file.filename === '@validate') continue
+		if (!file.filename?.startsWith('@') || file.filename === '@validate') continue
+		if (file.filename === '@error') {
+			const msg = String(file.content || '').trim() || 'Model reported an error'
+			await session.logTrace({ type: 'model_error', message: msg }); yield show(msg, 'error'); continue
+		}
 		const commandAlias = file.filename.slice(1)
 		const CommandClass = session.commandsRegistry.get(commandAlias)
 		if (CommandClass) {
+			const cmdKey = normalizeCommandKey(commandAlias, file.content)
+			if (seenCommands.has(cmdKey)) continue
+			seenCommands.add(cmdKey)
 			const targets = file.content.split('\n').map((x) => x.trim()).filter(Boolean).join(', ')
 			yield progress(t(UI.executing_command, { command: `${file.filename} ${targets}` }), 0)
 			const cmdResult = yield* new CommandClass(session, file).run()

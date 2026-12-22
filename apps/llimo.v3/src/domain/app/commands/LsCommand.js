@@ -18,10 +18,10 @@ export class LsCommand extends Command {
 			.split('\n')
 			.map((l) => l.trim())
 			.filter(Boolean)
-		let resultText = `### Command: ${LsCommand.alias}\n\n`
+		let resultText = `### Command: ${LsCommand.alias}\n`
 
 		for (const dirPath of lines) {
-			resultText += `#### Directory: ${dirPath}\n`
+			resultText += `${dirPath}:\n`
 			if (dirPath.startsWith('@')) {
 				// DB path
 				try {
@@ -120,7 +120,7 @@ export class LsCommand extends Command {
 					resultText += `Error listing directory: ${/** @type {any} */ (e).message}\n`
 				}
 			}
-			resultText += '\n\n'
+			resultText += '\n'
 		}
 
 		return result(resultText)

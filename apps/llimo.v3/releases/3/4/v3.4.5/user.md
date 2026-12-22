@@ -14,3 +14,10 @@ locale: "uk"
 ## Ітерація 1 (відкриття патч-релізу)
 - Зауваження користувача: це помилка контракту (`@validate` / `@ls`) і зайвого контексту — робити як патч `v3.4.5`, не мінор `v3.5.0`.
 - Погоджено: залишати канонічні ключі в `~/.llimo/stats.jsonl` без аліасів (економія ~12 МБ на 100k запитів не варта втрати сумісності та читабельності).
+
+## Ітерація 2 (реалізація та прийомка)
+- Додано приклад `---boundary:@ls---` та правило `@validate` (без аргументів і шляхів усередині команд) у `data/uk/system.md` та `data/en/system.md`.
+- Оновлено `ValidateCommand.normalizeTargetName()` (`@ls bin` → `@ls`).
+- Переведено `PromptBuilder` на ліниве завантаження воркфлоу (компактний індекс за замовчуванням; повний вміст лише через `@workflow`, `ctx.workflow`, `pipelineWorkflows` або `pipeline: true`), утримано `<= 300 LOC`.
+- У `LlimoApp.js` додано `resolvePrivacyScore()`, `aggregateLocalStats()` та збагачення `llimo3 models` (`table` і `json`) колонками `LOCAL` та `PRIV` без порушення контракту `@nan0web/cnai` `ModelsModel`.
+- Усі перевірки зелені: `release:spec` (45/45), `test` (77/77), `test:stories` (3/3), `build` (`tsc`), `inspect` (`nan0inspect domain`).

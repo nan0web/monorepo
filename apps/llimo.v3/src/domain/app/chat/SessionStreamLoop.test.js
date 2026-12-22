@@ -1,7 +1,13 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { computeHallucinationRate, normalizeTargetName, evaluateValidation, formatValidationSummary, buildValidationCorrectionPrompt } from '../commands/ValidateCommand.js'
-import { processInput } from './SessionStreamLoop.js'
+import {
+	processInput,
+	processRequests,
+	createSessionStats,
+	recordSessionCall,
+	formatSessionSummary,
+} from './SessionStreamLoop.js'
 
 describe('SessionStreamLoop @validate & Jaccard H_r', () => {
 	it('normalizes target names by trimming, stripping ./ and line ranges', () => {
@@ -51,15 +57,18 @@ describe('SessionStreamLoop @validate & Jaccard H_r', () => {
 		assert.deepEqual(report.unexpected, [])
 	})
 
-	it('formats concise UI summary without LLM instructions and instructs full re-emit for LLM', () => {
-		const report = { hallucinationRate: 1, missing: [], unexpected: ['bin/check-package.sh'] }
+	it('formats concise UI summary and plain-language @validate correction without H_r or full re-emit', () => {
+		const report = { hallucinationRate: 1, missing: ['src/a.js'], unexpected: ['bin/check-package.sh'] }
 		const summary = formatValidationSummary(report)
-		assert.equal(summary, 'Hallucination rate 100%\n- unexpected: bin/check-package.sh')
+		assert.equal(summary, 'Hallucination rate 100%\n- missing: src/a.js\n- unexpected: bin/check-package.sh')
 		assert.ok(!summary.includes('Re-emit'))
 
 		const prompt = buildValidationCorrectionPrompt(report)
-		assert.ok(prompt.includes('ENTIRE response'))
-		assert.ok(prompt.includes('ALL file/command boundary blocks'))
+		assert.ok(!prompt.includes('H_r'))
+		assert.ok(!prompt.includes('ENTIRE response'))
+		assert.ok(prompt.includes('src/a.js'))
+		assert.ok(prompt.includes('bin/check-package.sh'))
+		assert.ok(prompt.includes('---boundary:@validate---'))
 	})
 })
 
@@ -138,5 +147,99 @@ describe('SessionStreamLoop progress feedback before prompt', () => {
 		assert.equal(refreshCalls, 1)
 		const progress2 = events2.filter((e) => e.type === 'progress').map((e) => e.message)
 		assert.ok(!progress2.includes('Refreshing models info...'))
+	})
+})
+
+describe('SessionStreamLoop @error boundary handling', () => {
+	it('reports ---boundary:@error--- as an error intent and logs it to trace', async () => {
+		const shown = []
+		const trace = []
+		const session = {
+			_: { t: (k) => k, os: { exists: async () => false } },
+			commandsRegistry: new Map(),
+			logTrace: async (e) => trace.push(e),
+		}
+		const ctx = { messages: [], extraSystemMessages: [], agentIterations: 0, singleShot: true }
+		const gen = processRequests(
+			session,
+			{ files: [{ filename: '@error', content: 'File bin/check-package.sh not received in context' }] },
+			[],
+			ctx,
+			{}
+		)
+		let step = await gen.next()
+		while (!step.done) {
+			shown.push(step.value)
+			step = await gen.next()
+		}
+		assert.ok(shown.some((s) => s.level === 'error' && String(s.message || '').includes('not received')))
+		assert.ok(trace.some((e) => e.type === 'model_error'))
+	})
+})
+
+describe('SessionStreamLoop command deduplication', () => {
+	it('executes duplicate (alias, normalizedTargets) commands only once per response', async () => {
+		const calls = []
+		class FakeLs {
+			constructor(_session, file) { this.file = file }
+			async *run() {
+				calls.push(`ls:${this.file.content.trim()}`)
+				return { data: '### Command: ls\nbin:\n- check-package.sh\n' }
+			}
+		}
+		class FakeGet {
+			constructor(_session, file) { this.file = file }
+			async *run() {
+				calls.push(`get:${this.file.content.trim()}`)
+				return { data: '### Command: get\nbin/check-package.sh\n```sh\n#!/bin/bash\n```\n' }
+			}
+		}
+		const session = {
+			input: '',
+			_: { t: (k) => k, os: { exists: async () => false } },
+			commandsRegistry: new Map([['ls', FakeLs], ['get', FakeGet]]),
+			logTrace: async () => {},
+		}
+		const ctx = { messages: [], extraSystemMessages: [], agentIterations: 0, singleShot: true }
+		const gen = processRequests(
+			session,
+			{
+				files: [
+					{ filename: '@ls', content: 'bin' },
+					{ filename: '@get', content: 'bin/check-package.sh' },
+					{ filename: '@ls', content: './bin\n' },
+					{ filename: '@get', content: '  ./bin/check-package.sh  ' },
+				],
+			},
+			[],
+			ctx,
+			{ executing_command: 'exec', command_succeeded: 'ok' }
+		)
+		let step = await gen.next()
+		while (!step.done) step = await gen.next()
+
+		assert.deepEqual(calls, ['ls:bin', 'get:bin/check-package.sh'])
+		assert.equal((session.input.match(/#!\/bin\/bash/g) || []).length, 1)
+		assert.equal((session.input.match(/### Command: ls/g) || []).length, 1)
+	})
+})
+
+describe('SessionStreamLoop session cost summary', () => {
+	it('aggregates tokens, cache, cost, and calls and formats a summary line', () => {
+		const stats = createSessionStats()
+		recordSessionCall(stats, { promptTokens: 1000, completionTokens: 200, cacheTokens: 500 }, 0.0012)
+		recordSessionCall(stats, { promptTokens: 500, completionTokens: 100, cacheTokens: null }, 0.0003)
+
+		assert.equal(stats.calls, 2)
+		assert.equal(stats.promptTokens, 1500)
+		assert.equal(stats.completionTokens, 300)
+		assert.equal(stats.cacheTokens, 500)
+		assert.ok(Math.abs(stats.cost - 0.0015) < 1e-9)
+
+		const line = formatSessionSummary(stats)
+		assert.equal(
+			line,
+			'Session total (2 calls): Prompt 1,500T | Completion 300T | Cache 500T | Cost $0.001500'
+		)
 	})
 })

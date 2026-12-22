@@ -11,12 +11,11 @@ export class PromptBuilder {
         toolsList: string;
         toolsMd: string;
     };
-    /**
-     * @param {{ db?: any, t?: Function, pipelinePhase?: string, pipelineWorkflows?: string[], workspaceRoot?: string, commands?: Array<any> }} [options]
-     */
+    /** @param {{ db?: any, t?: Function, pipeline?: boolean, pipelinePhase?: string, pipelineWorkflows?: string[], workspaceRoot?: string, commands?: Array<any> }} [options] */
     constructor(options?: {
         db?: any;
         t?: Function;
+        pipeline?: boolean;
         pipelinePhase?: string;
         pipelineWorkflows?: string[];
         workspaceRoot?: string;
@@ -24,6 +23,7 @@ export class PromptBuilder {
     });
     db: any;
     t: Function;
+    pipeline: boolean;
     pipelinePhase: string | undefined;
     pipelineWorkflows: string[] | undefined;
     workspaceRoot: string | undefined;
@@ -60,15 +60,32 @@ export class PromptBuilder {
      */
     detectPhaseFromFs(isNan0Web: boolean): Promise<string>;
     /**
-     * Builds the full system prompt from system.md, workflows, and AGENTS.md cascade.
+     * Builds the full system prompt from system.md, workflows index, and lazy workflows.
      * @param {string} [locale='uk']
-     * @param {{ input?: string, workflow?: string | string[] }} [ctx]
+     * @param {{ input?: string, workflow?: string | string[], pipeline?: boolean }} [ctx]
      * @returns {Promise<string>}
      */
     buildSystemPrompt(locale?: string, ctx?: {
         input?: string;
         workflow?: string | string[];
+        pipeline?: boolean;
     }): Promise<string>;
+    /**
+     * Collects compact workflow filenames from platform registry and DB.
+     * @param {string} locale
+     * @returns {Promise<Set<string>>}
+     */
+    collectWorkflowIndex(locale: string): Promise<Set<string>>;
+    /**
+     * Resolves workflows to load eagerly: explicit ctx.workflow, pipelineWorkflows, or --pipeline.
+     * @param {{ input?: string, workflow?: string | string[], pipeline?: boolean }} ctx
+     * @returns {Promise<string[]>}
+     */
+    resolveWorkflowList(ctx?: {
+        input?: string;
+        workflow?: string | string[];
+        pipeline?: boolean;
+    }): Promise<string[]>;
     /**
      * Loads a workflow markdown file from registry or DB fallback.
      * @param {string} name

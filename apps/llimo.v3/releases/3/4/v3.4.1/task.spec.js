@@ -26,7 +26,8 @@ describe('Release v3.4.1 Contract', () => {
 		assert.ok(!uiText.includes('Re-emit'))
 
 		const llmPrompt = buildValidationCorrectionPrompt(report)
-		assert.ok(llmPrompt.includes('ENTIRE response'))
+		assert.ok(llmPrompt.includes('---boundary:@validate---'))
+		assert.ok(!llmPrompt.includes('ENTIRE response'))
 	})
 
 	it('resends prompt.md on --continue when last response has only @validate and no actionable blocks', async () => {

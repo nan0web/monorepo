@@ -1,4 +1,22 @@
 /**
+ * Computes privacy score (0–10) for an AI provider.
+ * @param {string} provider
+ * @returns {number}
+ */
+export function resolvePrivacyScore(provider: string): number;
+/**
+ * Aggregates canonical stats.jsonl records by `${modelId}@${provider}`.
+ * @param {Array<Record<string, any>>} records
+ * @returns {Map<string, { calls: number, totalTokens: number, avgSpeed: number, avgHallucinationRate: number, cost: number }>}
+ */
+export function aggregateLocalStats(records?: Array<Record<string, any>>): Map<string, {
+    calls: number;
+    totalTokens: number;
+    avgSpeed: number;
+    avgHallucinationRate: number;
+    cost: number;
+}>;
+/**
  * LlimoApp — main domain model as app for llimo.v3
  */
 export class LlimoApp extends ModelAsApp {
@@ -18,6 +36,7 @@ export class LlimoApp extends ModelAsApp {
      */
     constructor(data?: Partial<LlimoApp>, options?: Partial<import("@nan0web/ui").ModelAsAppOptions>);
     /** @type {any} */ command: any;
+    runModels(): AsyncGenerator<any, void, unknown>;
     run(): AsyncGenerator<any, any, any>;
 }
 import { ModelAsApp } from '@nan0web/ui';

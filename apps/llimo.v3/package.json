@@ -1,6 +1,6 @@
 {
   "name": "@nan0web/llimo.v3",
-  "version": "3.4.0",
+  "version": "3.4.5",
   "description": "llimo.v3: Advanced OLMUI LLM Agent & Session Orchestrator",
   "engines": {
     "node": ">=25"

@@ -141,6 +141,16 @@ export class ChatSessionModel extends AiModelAsApp {
         type: string;
         default: boolean;
     };
+    static msg: {
+        help: string;
+        default: string;
+        type: string;
+    };
+    static out: {
+        help: string;
+        default: string;
+        type: string;
+    };
     static verbose: {
         help: string;
         alias: string;
@@ -164,6 +174,7 @@ export class ChatSessionModel extends AiModelAsApp {
     _promptBuilder: PromptBuilder;
     _inputPacker: InputPacker;
     _testRunner: TestRunner;
+    _historyCommand: ModelAsApp | null;
     buildSystemPrompt(locale?: string): Promise<string>;
     loadWorkflow(name: any, locale?: string): Promise<string>;
     getPlatformRegistry(): Promise<{
@@ -188,19 +199,19 @@ export class ChatSessionModel extends AiModelAsApp {
     extractErrors(output: any): string;
     isStackTraceOrErrorLine(line: any): boolean;
     loadSessionHistory(sessionDb: any): Promise<{
-        role: string;
-        content: string;
+        role: any;
+        content: any;
     }[]>;
     logTrace(event: any): Promise<void>;
-    processInput(ctx: any): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").Intent, string | boolean, any>;
+    processInput(ctx: any): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent | import("@nan0web/ui/src/core/Intent.js").AskIntent | import("@nan0web/ui/src/core/Intent.js").ProgressIntent, string | boolean | import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
     processFileChanges(parsed: any): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").Intent, number | boolean | string[], any>;
-    processRequests(parsed: any, modifiedFiles: any, ctx: any): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").Intent, boolean | import("@nan0web/ui/src/core/Intent.js").ResultIntent, any>;
+    processRequests(parsed: any, modifiedFiles: any, ctx: any): AsyncGenerator<any, boolean | import("@nan0web/ui/src/core/Intent.js").ResultIntent, any>;
     resetTddState(): void;
     runAutoVerify(modifiedFiles: any, ctx: any): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent, "break" | "continue", unknown>;
     input: string | undefined;
     maxRetries: number | undefined;
     runVerificationMenu(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent | import("@nan0web/ui/src/core/Intent.js").AskIntent, void, unknown>;
-    run(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent | (import("@nan0web/ui/src/core/Intent.js").ResultIntent & import("@nan0web/ui").IntentBase) | (import("@nan0web/ui/src/core/Intent.js").AskIntent & import("@nan0web/ui").IntentBase) | (import("@nan0web/ui/src/core/Intent.js").ProgressIntent & import("@nan0web/ui").IntentBase) | (import("@nan0web/ui/src/core/Intent.js").LogIntent & import("@nan0web/ui").IntentBase) | (import("@nan0web/ui/src/core/Intent.js").RenderIntent & import("@nan0web/ui").IntentBase) | (import("@nan0web/ui").AgentIntent & import("@nan0web/ui").IntentFiles & import("@nan0web/ui").IntentBase), any, any>;
+    run(): AsyncGenerator<any, any, any>;
     id: any;
     date: any;
     _currentDb: any;
@@ -221,5 +232,5 @@ import { Command } from './commands/index.js';
 import { PromptBuilder } from './chat/PromptBuilder.js';
 import { InputPacker } from './chat/InputPacker.js';
 import { TestRunner } from './chat/TestRunner.js';
-import { GetCommand } from './commands/index.js';
 import { ModelAsApp } from '@nan0web/ui';
+import { GetCommand } from './commands/index.js';

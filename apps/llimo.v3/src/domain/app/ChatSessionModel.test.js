@@ -268,7 +268,7 @@ describe('ChatSessionModel Cascade & Boundary Execution', () => {
 		assert.ok(prompt.includes('en content')) // fallback to en
 	})
 
-	it('should auto-detect nan0web workspace and load default workflows', async () => {
+	it('should keep nan0web workspace prompt compact by default and load workflows with pipeline flag', async () => {
 		const systemContent = '# System\n\n<!--WORKFLOWS_INDEX-->\n'
 		const mockDb = {
 			async loadDocument(path) {
@@ -295,15 +295,18 @@ describe('ChatSessionModel Cascade & Boundary Execution', () => {
 		}
 
 		const model = new ChatSessionModel({}, { db: /** @type {any} */ (mockDb) })
-		const prompt = await model.buildSystemPrompt('uk')
+		const compact = await model.buildSystemPrompt('uk')
+		assert.ok(!compact.includes('### Workflow: nan0web.md'))
+		assert.ok(compact.includes('nan0web.md'))
 
-		assert.ok(prompt.includes('### Workflow: nan0web.md'))
-		assert.ok(prompt.includes('### Workflow: architecture.md'))
-		assert.ok(prompt.includes('### Workflow: olm-ui-architecture-core.md'))
-		assert.ok(prompt.includes('### Workflow: code-style.md'))
+		const piped = await model._promptBuilder.buildSystemPrompt('uk', { pipeline: true })
+		assert.ok(piped.includes('### Workflow: nan0web.md'))
+		assert.ok(piped.includes('### Workflow: architecture.md'))
+		assert.ok(piped.includes('### Workflow: olm-ui-architecture-core.md'))
+		assert.ok(piped.includes('### Workflow: code-style.md'))
 	})
 
-	it('should auto-detect scaffold requests and load scaffold workflows', async () => {
+	it('should keep scaffold request prompt compact by default and load scaffold workflows with pipeline flag', async () => {
 		const systemContent = '# System\n\n<!--WORKFLOWS_INDEX-->\n'
 		const mockDb = {
 			async loadDocument(path) {
@@ -331,11 +334,14 @@ describe('ChatSessionModel Cascade & Boundary Execution', () => {
 			{ input: 'створи новий додаток calc' },
 			{ db: /** @type {any} */ (mockDb) }
 		)
-		const prompt = await model.buildSystemPrompt('uk')
+		const compact = await model.buildSystemPrompt('uk')
+		assert.ok(!compact.includes('### Workflow: init-project.md'))
+		assert.ok(compact.includes('init-project.md'))
 
-		assert.ok(prompt.includes('### Workflow: init-project.md'))
-		assert.ok(prompt.includes('### Workflow: app-pipeline.md'))
-		assert.ok(prompt.includes('### Workflow: pipeline-no1-seed.md'))
+		const piped = await model._promptBuilder.buildSystemPrompt('uk', { input: model.input, pipeline: true })
+		assert.ok(piped.includes('### Workflow: init-project.md'))
+		assert.ok(piped.includes('### Workflow: app-pipeline.md'))
+		assert.ok(piped.includes('### Workflow: pipeline-no1-seed.md'))
 	})
 
 	it('should load workflow file by name', async () => {

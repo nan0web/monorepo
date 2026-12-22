@@ -23,11 +23,14 @@ Latest Snapshot: Within Context, the latest read/edit of a file wins; modify onl
 Intent Mode:     Distinguish 3 modes before reading: (1) Overview (API / Markdown headings / Vector DB) → (2) Full attention → (3) Edit.
 
 Halt Rule: If ∄E (insufficient grounds in Context), NEVER invent or hallucinate.
-HALT, ask the user, or query tools to obtain exact Context first.
+If a required file is missing from Context, emit ONLY the read command (`@get`, `@ls`, `@search`) and `@validate`; DO NOT emit the file block in the same response.
+If a command fails or a file was not received, emit `---boundary:@error---` with a short reason instead of fabricating content.
 Every word is a byte: emit only grounded output and declare all emitted targets in @validate.
 
 ## Boundary Protocol
-Emit files and commands strictly inside `---boundary---` blocks (no markdown fences outside blocks).
+- 1 `---boundary:...---` block per file or command (never duplicate identical commands or files).
+- Every `---boundary:...---` opener and `---boundary---` closer must start on its own new line.
+- No text, commentary, or markdown fences outside `---boundary---` blocks.
 
 Full file (new or small files):
 ---boundary:path/file.js---
@@ -48,6 +51,11 @@ Targeted edit (`SEARCH/REPLACE`, match must occur exactly once):
 >>>>>>> REPLACE
 ---boundary---
 
+Command call (bare alias in header, arguments inside body):
+---boundary:@ls---
+src
+---boundary---
+
 ## Tools
 <!--TOOLS_MD-->
 
@@ -55,8 +63,9 @@ Targeted edit (`SEARCH/REPLACE`, match must occur exactly once):
 <!--WORKFLOWS_INDEX-->
 
 ## Self-Check (@validate)
-Always include a `---boundary:@validate---` block listing every emitted file and command (one per line):
+Always include a `---boundary:@validate---` block listing every emitted block header (one per line: exact file paths or bare command aliases like `@ls`, `@get` WITHOUT command arguments or inner paths):
 ---boundary:@validate---
 path/file.js
+@ls
 @get
 ---boundary---
