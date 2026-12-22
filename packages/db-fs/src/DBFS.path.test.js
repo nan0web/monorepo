@@ -117,4 +117,18 @@ describe('DBFS path tests', () => {
 			'/Users/i/src/nan.web/packages/inspect/src/ui/mcp.js'
 		)
 	})
+
+	it('should keep virtual /bin/... inside cwd instead of resolving to host /bin', () => {
+		const project = new DBFS({ cwd: '/Users/i/src/nan.web', root: '' })
+		assert.strictEqual(
+			project.location('/bin/check-package.sh'),
+			'/Users/i/src/nan.web/bin/check-package.sh'
+		)
+		const root = new DBFS({ cwd: '/tmp', root: '' })
+		root.mount('', project)
+		assert.strictEqual(
+			root.location('bin/check-package.sh'),
+			'/Users/i/src/nan.web/bin/check-package.sh'
+		)
+	})
 })

@@ -152,14 +152,18 @@ export default class DBFSPath extends DBFSBase {
 			if (isWindows && p.includes(':')) return true
 			if (p.startsWith('/')) {
 				const resolvedCwd = this.cwd ? this.FS.resolve(this.cwd) : ''
-				if (resolvedCwd && p.startsWith(resolvedCwd)) return true
+				if (resolvedCwd && (p === resolvedCwd || p.startsWith(resolvedCwd + '/'))) return true
 
-				// Check if the path or any existing ancestor exists on disk.
-				// This correctly detects absolute paths whose subdirectories may not yet exist (e.g. /tmp/... or /var/folders/...).
+				// Check if the path or an existing ancestor exists on disk.
+				// Require depth >= 2 (e.g. /var/folders/..., /Users/i/...) or /tmp so virtual
+				// mount subURIs like /bin/script.sh are never misclassified as host /bin/*.
 				let cur = p
 				while (cur && cur !== '/') {
 					try {
-						if (fs.statSync(cur)) return true
+						if (fs.statSync(cur)) {
+							const segments = cur.split('/').filter(Boolean)
+							if (segments.length >= 2 || segments[0] === 'tmp') return true
+						}
 					} catch (e) {}
 					cur = path.dirname(cur)
 				}

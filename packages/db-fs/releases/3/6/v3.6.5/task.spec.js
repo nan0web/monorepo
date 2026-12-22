@@ -50,4 +50,13 @@ describe('@nan0web/db-fs v3.6.5: DBFS.location() extension lookup', () => {
 	it('keeps explicit extension path unchanged', () => {
 		assert.equal(db.location('.agent/strategy.yaml'), path.join(tmpDir, '.agent/strategy.yaml'))
 	})
+
+	it('treats virtual /bin/check-package.sh subUri as non-physical inside cwd and mount', () => {
+		const project = new DBFS({ cwd: tmpDir, root: '' })
+		assert.equal(project.location('/bin/check-package.sh'), path.join(tmpDir, 'bin/check-package.sh'))
+
+		const root = new DBFS({ cwd: '/tmp', root: '' })
+		root.mount('', project)
+		assert.equal(root.location('bin/check-package.sh'), path.join(tmpDir, 'bin/check-package.sh'))
+	})
 })
