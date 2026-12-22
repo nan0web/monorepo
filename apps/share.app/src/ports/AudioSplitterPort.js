@@ -6,6 +6,19 @@ import fs from 'node:fs'
 const DEFAULT_SEGMENT_DURATION = 300 // 5 min
 const DEFAULT_OVERLAP = 2 // seconds of overlap on each side of a segment boundary
 
+const CODEC_EXT_MAP = {
+	mp3: ['.mp3'],
+	mp2: ['.mp2', '.m2a'],
+	aac: ['.aac', '.m4a', '.mp4'],
+	alac: ['.m4a', '.mp4'],
+	flac: ['.flac'],
+	opus: ['.opus', '.ogg', '.webm', '.mka'],
+	vorbis: ['.ogg', '.webm', '.mka'],
+	pcm_s16le: ['.wav'],
+	pcm_s24le: ['.wav'],
+	pcm_f32le: ['.wav'],
+}
+
 /**
  * Node.js Port extending AudioSplitter domain ModelAsApp.
  */
@@ -24,9 +37,9 @@ export class AudioSplitterPort extends AudioSplitter {
 		}
 
 		const baseName = path.basename(inputPath, path.extname(inputPath)).replace(/\./g, '_')
-		const totalDuration = await this.probeDuration(inputPath)
+		const { duration: totalDuration, codecName } = await this.probeAudioInfo(inputPath)
+		const ext = this._resolveSegmentExt(inputPath, codecName)
 
-		const ext = path.extname(inputPath) || '.mp3'
 		if (totalDuration !== null && totalDuration <= segmentDuration) {
 			const outPath = path.join(outputDir, `${baseName}_part_000${ext}`)
 			await this._extractSegment(inputPath, 0, totalDuration, outPath)
@@ -34,7 +47,7 @@ export class AudioSplitterPort extends AudioSplitter {
 		}
 
 		if (totalDuration === null) {
-			return await this._splitFallback(inputPath, { segmentDuration, outputDir, onProgress })
+			return await this._splitFallback(inputPath, { segmentDuration, outputDir, onProgress, ext })
 		}
 
 		const step = segmentDuration
@@ -64,9 +77,23 @@ export class AudioSplitterPort extends AudioSplitter {
 		return resultFiles
 	}
 
-	static async _splitFallback(inputPath, { segmentDuration, outputDir, onProgress }) {
-		const ext = path.extname(inputPath) || '.mp3'
-		const baseName = path.basename(inputPath, ext).replace(/\./g, '_')
+	/**
+	 * Resolves a container extension compatible with the probed audio codec for stream copy.
+	 * @param {string} inputPath
+	 * @param {string} [codecName='']
+	 * @returns {string}
+	 */
+	static _resolveSegmentExt(inputPath, codecName = '') {
+		const rawExt = (path.extname(inputPath) || '.mp3').toLowerCase()
+		const compatible = CODEC_EXT_MAP[String(codecName || '').toLowerCase()]
+		if (!compatible || compatible.includes(rawExt)) return rawExt
+		return compatible[0]
+	}
+
+	static async _splitFallback(inputPath, { segmentDuration, outputDir, onProgress, ext: resolvedExt }) {
+		const inputExt = path.extname(inputPath)
+		const ext = resolvedExt || inputExt || '.mp3'
+		const baseName = path.basename(inputPath, inputExt).replace(/\./g, '_')
 		const segmentPattern = path.join(outputDir, `${baseName}_part_%03d${ext}`)
 
 		await new Promise((resolve, reject) => {

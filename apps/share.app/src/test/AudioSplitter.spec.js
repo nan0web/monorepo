@@ -95,6 +95,32 @@ describe('AudioSplitter', () => {
 		assert.ok(dur !== null, 'duration should not be null')
 		assert.ok(Math.abs(dur - 3) < 0.5, `duration should be ~3s, got ${dur}`)
 	})
+
+	it('splits mp3 stream stored with .m2a extension using compatible .mp3 container', async () => {
+		const m2aFile = path.join(TMP, 'signal_voice.m2a')
+		await new Promise((resolve, reject) => {
+			const proc = spawn('ffmpeg', [
+				'-y',
+				'-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=mono',
+				'-t', '2',
+				'-acodec', 'libmp3lame',
+				'-f', 'mp3',
+				m2aFile,
+			], { stdio: 'ignore' })
+			proc.on('close', (code) => code === 0 ? resolve() : reject(new Error(`ffmpeg exit ${code}`)))
+			proc.on('error', reject)
+		})
+
+		const { AudioSplitter } = await import('../domain/AudioSplitter.js')
+		const files = await AudioSplitter.split(m2aFile, {
+			segmentDuration: 10,
+			outputDir: TMP,
+		})
+
+		assert.equal(files.length, 1, 'should produce 1 segment')
+		assert.equal(path.extname(files[0]), '.mp3', 'should use .mp3 extension for mp3 codec in .m2a file')
+		assert.ok(fs.existsSync(files[0]), 'output segment should exist')
+	})
 })
 
 describe('AudioSplitter — dedup', () => {

@@ -2,10 +2,18 @@
  * Node.js Port extending AudioSplitter domain ModelAsApp.
  */
 export class AudioSplitterPort extends AudioSplitter {
-    static _splitFallback(inputPath: any, { segmentDuration, outputDir, onProgress }: {
+    /**
+     * Resolves a container extension compatible with the probed audio codec for stream copy.
+     * @param {string} inputPath
+     * @param {string} [codecName='']
+     * @returns {string}
+     */
+    static _resolveSegmentExt(inputPath: string, codecName?: string): string;
+    static _splitFallback(inputPath: any, { segmentDuration, outputDir, onProgress, ext: resolvedExt }: {
         segmentDuration: any;
         outputDir: any;
         onProgress: any;
+        ext: any;
     }): Promise<string[]>;
     static probeDuration(inputPath: any): Promise<number>;
     static _extractSegment(inputPath: any, startSeconds: any, durationSeconds: any, outputPath: any): Promise<void>;
