@@ -26,3 +26,8 @@
 7. **Tray & Proxy UX у SwiftBar (`nan0host`):**
    - `ProxyCommand` резолвить абсолютний шлях до `Caddyfile` відносно `--dir`, передає `cwd` у `caddy` та веде lock-файл у `cfg.paths.locks`.
    - `TrayCommand` / `TrayBarAdapter` підтримують `binMode` (`bin` | `node`) з абсолютними шляхами, статус Docker/OrbStack (`📡 Запустити OrbStack`), прогрес/помилки сайтів і пункт `📄 View Logs` у проксі та кожному сайті.
+
+## Target Files
+- `src/domain/commands/AppCommand.js`
+- `releases/1/1/v1.1.0/task.spec.js`
+- `releases/1/1/v1.1.0/user.md`

@@ -1,3 +1,10 @@
+---
+description: Суверенна панель керування сервером (Web через Caddy/Nginx, пошта, CDN/DNS) для NaN•Web.
+category: platform
+status: wip
+tags: [platform, hosting, server, caddy, dns]
+---
+
 # 🏗️ project.md: hosting.app (Суверенний Серверний Менеджер)
 
 ## 🧭 Фаза 1: Філософія та Абстракція (The Seed)

@@ -77,8 +77,8 @@ export class AppCommand extends ModelAsApp {
 		const { t } = this._
 		const dockerDir = site.dockerDir
 		if (!dockerDir) return true
-		const hasCompose = (await this.$db.stat(this.$db.resolveSync(dockerDir, '', 'docker-compose.yml')))
-			|| (await this.$db.stat(this.$db.resolveSync(dockerDir, '', 'docker-compose.yaml')))
+		const hasCompose = (await this.$db.stat(this.$db.resolveSync(dockerDir, '', 'docker-compose.yml')))?.exists
+			|| (await this.$db.stat(this.$db.resolveSync(dockerDir, '', 'docker-compose.yaml')))?.exists
 		if (!hasCompose) return true
 
 		await this.setLockStep(cfg, site, 'docker', 'Starting Docker...')
@@ -101,6 +101,7 @@ export class AppCommand extends ModelAsApp {
 	async startBackground(site, cfg) {
 		const { t } = this._
 		if (!(await this.ensureDocker(site, cfg))) return { ok: false, error: 'Docker startup failed' }
+		await this.setLockStep(cfg, site, 'boot', 'Starting server...')
 		await this.$system.stopPort(site.port)
 		const pm = await detectPackageManager(this.$db, site.dir)
 		const isDev = this.action === 'start-dev'
@@ -117,9 +118,9 @@ export class AppCommand extends ModelAsApp {
 				this.$system.notify(t(AppCommand.UI.notifyErrorTitle), t(AppCommand.UI.buildFailed, { domain: site.domain }))
 				return { ok: false, error: buildRes.stderr || 'Build failed' }
 			}
+			await this.setLockStep(cfg, site, 'boot', 'Starting server...')
 		}
 
-		await this.setLockStep(cfg, site, 'boot', 'Starting server...')
 		const args = isDev && script === 'dev' ? ['run', 'dev', '--', '-p', String(site.port)] : ['run', script]
 		await this.$system.spawnDetached(pm, args, { cwd: site.dir, env: { PORT: String(site.port) }, logFile: logPath })
 		const online = await this.$system.waitForPort(site.port, 12)
