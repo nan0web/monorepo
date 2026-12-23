@@ -120,10 +120,14 @@ test.describe('🕸 Web Gallery Auditor — Actions', () => {
 				await page.waitForTimeout(300)
 				await takeSnap('04_ListPanel', viewportAudits['04_ListPanel'])
 
-				// Generate SSG for List Panel
+				// Generate SSG for List Panel (normalize dynamic timestamp for deterministic snapshots)
 				if (theme === 'light' && vp.name === '1024') {
 					const listHtml = await page.$eval('.nan0-comment-list-panel', el => el.outerHTML)
-					fs.writeFileSync(path.join(SSG_DIR, '04_ListPanel.html'), listHtml)
+					const stableHtml = listHtml.replace(
+						/(<div class="nan0-comment-list-time">)[^<]*(<\/div>)/g,
+						'$11/1/2026, 12:00:00 AM$2'
+					)
+					fs.writeFileSync(path.join(SSG_DIR, '04_ListPanel.html'), stableHtml)
 				}
 
 				// 5. Highlight From List
