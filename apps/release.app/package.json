@@ -1,6 +1,6 @@
 {
   "name": "@nan0web/release.app",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Global PM-as-Code Release Dashboard and Monitoring Hub",
   "main": "src/index.js",
   "type": "module",
@@ -14,6 +14,7 @@
     "test": "node --test \"src/**/*.{test,story}.js\"",
     "test:stories": "node --test \"src/**/*.story.js\"",
     "test:spec": "node --test \"releases/**/*.spec.js\"",
+    "test:all": "pnpm run test && pnpm run release:spec && pnpm run build",
     "release:spec": "node --test \"releases/**/*.spec.js\"",
     "release:status": "node ./bin/release-app.js status",
     "release:check": "node ./bin/release-app.js check",

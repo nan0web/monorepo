@@ -2,7 +2,16 @@ import { ModelAsApp } from '@nan0web/ui'
 import { StatusCommand } from '../StatusCommand.js'
 import { WebCommand } from '../WebCommand.js'
 import { PreviewCommand } from '../PreviewCommand.js'
-import { CheckCommand, ValidateCommand, ExampleCommand, InitCommand } from '@nan0web/release'
+import {
+	CheckCommand,
+	ValidateCommand,
+	ExampleCommand,
+	InitCommand,
+	TodoCommand,
+	TrayCommand,
+	TodoServeCommand,
+	SyncCommand,
+} from '@nan0web/release'
 
 /**
  * ReleaseApp - Main Application Controller for Global Release Hub.
@@ -22,6 +31,10 @@ export class ReleaseApp extends ModelAsApp {
 			PreviewCommand,
 			CheckCommand,
 			ValidateCommand,
+			TodoCommand,
+			TrayCommand,
+			TodoServeCommand,
+			SyncCommand,
 			ExampleCommand,
 			InitCommand,
 		],

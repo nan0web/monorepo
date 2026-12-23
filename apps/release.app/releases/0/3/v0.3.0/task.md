@@ -37,3 +37,8 @@ tracker: https://github.com/nan0web/nan.web/issues/{id}
 - [x] [#CLI-1] Додати `ValidateCommand` до `options` у `ReleaseApp.command` в `apps/release.app` та `@nan0web/release`.
 - [x] [#CLI-2] Оновити точки входу `bin/release-app.js` у `apps/release.app` та `bin/nan0release.js` у `@nan0web/release`.
 - [x] [#CLI-3] 100% покриття сценарними тестами `*.story.js` (In-Memory DB) та контрактними `task.spec.js`.
+
+## Target Files
+- `src/domain/app/ReleaseApp.js`
+- `releases/0/3/v0.3.0/task.spec.js`
+- `releases/0/3/v0.3.0/user.md`

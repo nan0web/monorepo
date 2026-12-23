@@ -33,7 +33,9 @@ function findMonorepoRoot(startDir) {
 
 const startCwd = process.env.INIT_CWD || process.cwd()
 const root = findMonorepoRoot(startCwd)
-process.chdir(root)
+if (process.cwd() !== root && existsSync(resolve(root, 'releases.txt')) && startCwd.startsWith(root)) {
+	process.chdir(root)
+}
 
 const db = new DBFS({ root: '.' })
 await db.connect()
