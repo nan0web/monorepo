@@ -36,6 +36,9 @@ export class I18nInspector extends AuditorModel {
 		scanning: 'Scanning {dir} for i18n compliance...',
 		missing_keys: 'Found {count} potentially missing i18n keys.',
 		untranslated_key: 'Key "{key}" in {file} is not found in vocabulary "{locale}".',
+		missing_base_vocab: 'Base vocabulary data/_/t is missing.',
+		missing_langs: 'Languages config data/_/langs is missing or empty.',
+		parity_missing_key: 'Locale "{locale}" is missing key "{key}" from base vocabulary.',
 		ok: 'i18n standards: OK',
 	}
 
@@ -94,14 +97,20 @@ export class I18nInspector extends AuditorModel {
 		await collect(absDir)
 		yield progress(t(I18nInspector.UI.scanning, { dir: `${absDir} (${allFiles.length} files)` }))
 
-		// Load vocabulary
-		const vocabPath = `${absDir}/data/${locale}/_/t`
-		const vocabDoc = await db.loadDocument(vocabPath).catch(() => null)
-		const vocabulary =
-			vocabDoc && typeof vocabDoc === 'object' ? vocabDoc.value || vocabDoc.content || vocabDoc : {}
+		// Load base & locale vocabulary and check parity
+		const resolve = (rel) =>
+			db.resolveSync ? db.resolveSync(absDir, rel) : `${absDir === '/' ? '' : absDir}/${rel}`
+		const baseDoc = await db.loadDocument(resolve('data/_/t')).catch(() => null)
+		const baseVocab = this._toVocabMap(baseDoc)
+		const vocabDoc = await db.loadDocument(resolve(`data/${locale}/_/t`)).catch(() => null)
+		const vocabulary = { ...baseVocab, ...this._toVocabMap(vocabDoc) }
 		const vocabKeys = new Set(Object.keys(vocabulary))
 
 		let missingCount = 0
+		for await (const intent of this._checkParity(resolve, db, t, baseDoc, baseVocab)) {
+			missingCount++
+			yield intent
+		}
 		let processed = 0
 
 		for (const file of allFiles) {
@@ -134,5 +143,50 @@ export class I18nInspector extends AuditorModel {
 
 		yield show(t(I18nInspector.UI.ok, {}), 'success')
 		return result({ success: true })
+	}
+
+	/**
+	 * Normalizes a loaded DB document into a flat key-value vocabulary map.
+	 * @param {any} doc
+	 * @returns {Record<string, any>}
+	 */
+	_toVocabMap(doc) {
+		if (!doc || typeof doc !== 'object') return {}
+		const raw = doc.value || doc.content || doc
+		return raw && typeof raw === 'object' ? raw : {}
+	}
+
+	/**
+	 * Checks presence of data/_/t, data/_/langs, and key parity across locales.
+	 * @param {(rel: string) => string} resolve
+	 * @param {any} db
+	 * @param {import('@nan0web/types').TFunction} t
+	 * @param {any} baseDoc
+	 * @param {Record<string, any>} baseVocab
+	 */
+	async *_checkParity(resolve, db, t, baseDoc, baseVocab) {
+		if (!baseDoc || typeof baseDoc !== 'object') {
+			yield show(t(I18nInspector.UI.missing_base_vocab, {}), 'error')
+			return
+		}
+		const langsDoc = await db.loadDocument(resolve('data/_/langs')).catch(() => null)
+		const rawLangs = langsDoc?.value || langsDoc?.content || langsDoc
+		const langs = Array.isArray(rawLangs) ? rawLangs : []
+		if (langs.length === 0) {
+			yield show(t(I18nInspector.UI.missing_langs, {}), 'error')
+			return
+		}
+		const baseKeys = Object.keys(baseVocab).filter((k) => !k.startsWith('$'))
+		for (const item of langs) {
+			const loc = typeof item === 'string' ? item : item?.locale || item?.value
+			if (!loc || loc === 'en') continue
+			const locDoc = await db.loadDocument(resolve(`data/${loc}/_/t`)).catch(() => null)
+			const locVocab = this._toVocabMap(locDoc)
+			for (const key of baseKeys) {
+				if (!(key in locVocab)) {
+					yield show(t(I18nInspector.UI.parity_missing_key, { locale: loc, key }), 'error')
+				}
+			}
+		}
 	}
 }

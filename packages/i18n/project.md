@@ -1,3 +1,10 @@
+---
+description: Zero-dependency i18n-інструментарій за принципом «тексти тільки з моделей» (createT, валідація словників).
+category: ui
+status: active
+tags: [i18n, ui, model-as-schema]
+---
+
 # @nan0web/i18n — Model-First i18n Architecture
 
 > Цей документ є авторитетним описом архітектурного принципу **"Тексти тільки з моделей"**.

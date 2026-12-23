@@ -1,4 +1,4 @@
-import { ModelAsApp } from '@nan0web/ui'
+import { ModelAsApp, show } from '@nan0web/ui'
 import audit from '../cli/audit.js'
 import sync from '../cli/sync.js'
 import info from '../cli/info.js'
@@ -58,9 +58,9 @@ export class I18nCliApp extends ModelAsApp {
 				break
 			case 'completion':
 				if (d.shell === 'zsh') {
-					yield { type: 'log', level: 'info', message: zshCompletionScript }
+					yield show(zshCompletionScript)
 				} else {
-					yield { type: 'log', level: 'info', message: completionScript }
+					yield show(completionScript)
 				}
 				break
 			default:
