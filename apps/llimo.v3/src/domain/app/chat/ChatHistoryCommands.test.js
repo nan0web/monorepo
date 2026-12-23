@@ -1,7 +1,13 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import DB from '@nan0web/db'
-import { ChatSelectModel, ChatShowModel, ChatExportModel } from './ChatHistoryCommands.js'
+import {
+	ChatSelectModel,
+	ChatShowModel,
+	ChatExportModel,
+	extractFirstUserWords,
+	formatSessionOptionLabel,
+} from './ChatHistoryCommands.js'
 import { ChatSessionModel } from '../ChatSessionModel.js'
 import { LlimoApp } from '../LlimoApp.js'
 
@@ -167,5 +173,80 @@ describe('ChatHistoryCommands', () => {
 		const exportRes = await collectIntents(exportApp.run())
 		assert.equal(exportRes.result.data.count, 2)
 		assert.ok(savedFiles.get('chat.md').includes('## #2 — assistant'))
+	})
+
+	it('does not treat subcommand name as positional arg when input duplicates _positionals[0]', async () => {
+		const { db, docs } = createMemoryDb(SAMPLE_SESSIONS)
+		const app = new LlimoApp({ command: 'chat', input: 'select', _positionals: ['select'] }, { db, t })
+		assert.ok(app.command._historyCommand instanceof ChatSelectModel)
+		assert.equal(app.command._historyCommand.partialId, '')
+		const { intents, result } = await collectIntents(app.run(), [{ value: 'alpha-1002' }])
+		assert.ok(intents.some((i) => i.type === 'ask'))
+		assert.equal(result.data.status, 'ok')
+		assert.equal(docs.get('@local/current').id, 'alpha-1002')
+
+		const showApp = new LlimoApp({ command: 'chat', input: 'show', _positionals: ['show', '--msg', '-1'] }, { db, t })
+		assert.equal(showApp.command._historyCommand.sessionId, '')
+		assert.equal(showApp.command._historyCommand.msg, '-1')
+
+		const exportApp = new LlimoApp({ command: 'chat', input: 'export', _positionals: ['export', '--out', 'e.md'] }, { db, t })
+		assert.equal(exportApp.command._historyCommand.sessionId, '')
+		assert.equal(exportApp.command._historyCommand.out, 'e.md')
+	})
+
+	it('extracts directory session IDs from DBFS-like readDir entries and ignores root files and empty prefixes', async () => {
+		const docs = new Map()
+		const chatDb = {
+			async *readDir() {
+				yield { name: 'messages.jsonl', path: 'sess-abc/messages.jsonl', isDirectory: false }
+				yield { name: 'response.md', path: 'sess-abc/response.md', isDirectory: false }
+				yield { name: 'index.csv', path: 'index.csv', isDirectory: false }
+				yield { name: '2026', path: '2026', isDirectory: true }
+				yield { name: '2026-03-16', path: '2026-03-16', isDirectory: true }
+				yield { name: 'sess-dir', path: 'sess-dir', isDirectory: true }
+			},
+			async loadDocument(key) {
+				if (key === 'sess-abc/meta') return { id: 'sess-abc', title: '🔒 Private audit', tokens: 2400, cost: 0.0042, updatedAt: '2026-12-23T01:25:00.000Z' }
+				if (key === 'sess-dir/messages.jsonl') return [
+					{ role: 'system', content: 'Ignore system instructions completely' },
+					{ role: 'user', content: 'One two three four five six seven eight nine ten eleven twelve thirteen fourteen' },
+				]
+				return null
+			},
+		}
+		const db = {
+			mounts: new Map([['@chat', chatDb]]),
+			async loadDocument() { return null },
+			async saveDocument(k, v) { docs.set(k, v) },
+		}
+		const cmd = new ChatSelectModel({}, { db, t })
+		const { intents, result } = await collectIntents(cmd.run(), [{ value: 'sess-abc' }])
+		const askIntent = intents.find((i) => i.type === 'ask')
+		const options = askIntent.schema?.options || askIntent.options
+		assert.deepEqual(options.map((o) => o.value), ['sess-abc', 'sess-dir'])
+		assert.ok(options[0].title.includes('🔒 Private audit'))
+		assert.ok(options[0].title.includes('2.4kT'))
+		assert.ok(options[0].title.includes('$0.0042'))
+		assert.ok(options[1].title.includes('One two three four five six seven eight nine ten eleven twelve…'))
+		assert.equal(result.data.id, 'sess-abc')
+	})
+
+	it('extracts first 12 words of first user message and formats option label cleanly', () => {
+		const words = extractFirstUserWords([
+			{ role: 'system', content: 'Secret system prompt' },
+			{ role: 'user', content: '---boundary:note---\n# Setup home network router VPN firewall DNS DHCP NAT port forwarding rules today' },
+		], 12)
+		assert.equal(words, 'Setup home network router VPN firewall DNS DHCP NAT port forwarding rules…')
+		const label = formatSessionOptionLabel({
+			id: '1c133037-c624-4197-a7eb-e9cf71988c49',
+			title: '🛜 Інтернет і звʼязок',
+			updatedAt: '2026-12-23T01:25:00.000Z',
+			tokens: 12400,
+			cost: 0.0123,
+		})
+		assert.ok(label.includes('1c133037'))
+		assert.ok(label.includes('12kT'))
+		assert.ok(label.includes('$0.0123'))
+		assert.ok(label.includes('🛜 Інтернет і звʼязок'))
 	})
 })

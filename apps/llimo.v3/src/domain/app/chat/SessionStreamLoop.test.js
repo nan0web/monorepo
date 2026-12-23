@@ -7,6 +7,8 @@ import {
 	createSessionStats,
 	recordSessionCall,
 	formatSessionSummary,
+	extractTitleText,
+	saveSessionMeta,
 } from './SessionStreamLoop.js'
 
 describe('SessionStreamLoop @validate & Jaccard H_r', () => {
@@ -241,5 +243,55 @@ describe('SessionStreamLoop session cost summary', () => {
 			line,
 			'Session total (2 calls): Prompt 1,500T | Completion 300T | Cache 500T | Cost $0.001500'
 		)
+	})
+})
+
+describe('SessionStreamLoop @title metadata handling', () => {
+	it('ignores @title in @validate hallucination rate calculation', () => {
+		const files = [
+			{ filename: '@title', content: '🔒 Приватна тема' },
+			{ filename: 'src/a.js', content: 'export const a = 1' },
+			{ filename: '@validate', content: 'src/a.js' },
+		]
+		const report = evaluateValidation(files, false)
+		assert.equal(report.hallucinationRate, 0)
+		assert.deepEqual(report.unexpected, [])
+	})
+
+	it('extracts clean title and saves @title into meta without extension', async () => {
+		assert.equal(extractTitleText('\n  # 🔒 Приватність чату  \nignored second line'), '🔒 Приватність чату')
+		const saved = new Map()
+		const trace = []
+		const currentDb = {
+			async loadDocument(k) { return saved.get(k) ?? null },
+			async saveDocument(k, v) { saved.set(k, v) },
+		}
+		const session = {
+			id: 'sess-123',
+			_: { t: (k) => k, os: { exists: async () => false } },
+			commandsRegistry: new Map(),
+			_currentDb: currentDb,
+			logTrace: async (e) => trace.push(e),
+		}
+		const ctx = { messages: [], extraSystemMessages: [], agentIterations: 0, singleShot: true }
+		const gen = processRequests(
+			session,
+			{ files: [{ filename: '@title', content: '🔒 Приватність і налаштування' }] },
+			[],
+			ctx,
+			{}
+		)
+		let step = await gen.next()
+		while (!step.done) step = await gen.next()
+
+		assert.ok(saved.has('meta'))
+		assert.equal(saved.get('meta').id, 'sess-123')
+		assert.equal(saved.get('meta').title, '🔒 Приватність і налаштування')
+		assert.ok(saved.get('meta').updatedAt)
+		assert.ok(trace.some((e) => e.type === 'title' && e.title === '🔒 Приватність і налаштування'))
+
+		await saveSessionMeta(currentDb, { tokens: 1200, cost: 0.0025 })
+		assert.equal(saved.get('meta').title, '🔒 Приватність і налаштування')
+		assert.equal(saved.get('meta').tokens, 1200)
 	})
 })

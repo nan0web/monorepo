@@ -2,10 +2,11 @@ import { result } from '@nan0web/ui'
 import { Command } from './Command.js'
 
 export const READ_ONLY_COMMANDS = new Set(['@get', '@ls', '@search', '@workflow', '@help'])
+export const METADATA_BLOCKS = new Set(['@title'])
 
 /**
  * Returns true when parsed boundary blocks contain only read-only discovery commands
- * (plus optional @validate), so they should execute without blocking on H_r mismatch.
+ * (plus optional @validate / metadata blocks), so they should execute without blocking on H_r mismatch.
  * @param {Array<{ filename?: string }>} files
  * @returns {boolean}
  */
@@ -13,7 +14,7 @@ export function isReadOnlyDiscovery(files) {
 	if (!Array.isArray(files) || files.length === 0) return false
 	const hasReadOnly = files.some((f) => f?.filename && READ_ONLY_COMMANDS.has(f.filename))
 	if (!hasReadOnly) return false
-	return files.every((f) => !f?.filename || f.filename === '@validate' || READ_ONLY_COMMANDS.has(f.filename))
+	return files.every((f) => !f?.filename || f.filename === '@validate' || METADATA_BLOCKS.has(f.filename) || READ_ONLY_COMMANDS.has(f.filename))
 }
 
 /**
@@ -77,7 +78,7 @@ export function evaluateValidation(files, skipValidate = false) {
 	const declared = []
 	const actual = []
 	for (const file of files || []) {
-		if (!file?.filename) continue
+		if (!file?.filename || METADATA_BLOCKS.has(file.filename)) continue
 		if (file.filename === '@validate') {
 			const cmd = new ValidateCommand(/** @type {any} */ (null), /** @type {any} */ (file))
 			declared.push(...cmd.getTargets())

@@ -42,10 +42,21 @@ try {
 
 const osExecutor = new OSExecutor()
 
+const rawArgv = process.argv.slice(2)
+const argv = []
+for (let i = 0; i < rawArgv.length; i++) {
+	if (rawArgv[i] === '--msg' && i + 1 < rawArgv.length) {
+		argv.push(`--msg=${rawArgv[++i]}`)
+	} else {
+		argv.push(rawArgv[i])
+	}
+}
+
 bootstrapApp(LlimoApp, {
 	ai,
 	db,
 	os: osExecutor,
+	argv,
 }).catch((err) => {
 	console.error(err)
 	process.exit(1)

@@ -3,6 +3,9 @@ import { AiStrategyModel } from '../../strategy/AiStrategyModel.js'
 import { StrictBoundaryInterpreter } from '../../../utils/StrictBoundaryInterpreter.js'
 import { StatsLogger } from '../../../utils/StatsLogger.js'
 import { evaluateValidation, buildValidationCorrectionPrompt, formatValidationSummary, isReadOnlyDiscovery } from '../commands/ValidateCommand.js'
+import { createSessionStats, recordSessionCall, formatSessionSummary, extractTitleText, saveSessionMeta } from './SessionMeta.js'
+
+export { createSessionStats, recordSessionCall, formatSessionSummary, extractTitleText, saveSessionMeta }
 
 /** Resolves model info via `ai.findModel()`, parsing `<modelId>@<provider>` before falling back to openrouter. */
 export function resolveModelInfo(ai, modelId) {
@@ -40,28 +43,6 @@ function formatProviderError(err) {
 	return isRateLimit ? 'Rate limit exceeded (HTTP 429). Switching to fallback model...' : errMsg
 }
 
-/** Creates an accumulator for session-level LLM usage and cost stats. */
-export function createSessionStats() {
-	return { promptTokens: 0, completionTokens: 0, cacheTokens: 0, cost: 0, calls: 0 }
-}
-
-/** Adds a single LLM call's usage and cost to session stats. */
-export function recordSessionCall(stats, usage, cost = 0) {
-	if (!stats) return
-	stats.calls += 1
-	stats.promptTokens += Number(usage?.promptTokens) || 0
-	stats.completionTokens += Number(usage?.completionTokens) || 0
-	stats.cacheTokens += Number(usage?.cacheTokens) > 0 ? Number(usage.cacheTokens) : 0
-	stats.cost += Number(cost) || 0
-}
-
-/** Formats aggregated session usage and cost as a single summary line. */
-export function formatSessionSummary(stats) {
-	const s = stats || createSessionStats()
-	const cache = s.cacheTokens > 0 ? `${s.cacheTokens.toLocaleString('en-US')}T` : '-'
-	return `Session total (${s.calls} calls): Prompt ${s.promptTokens.toLocaleString('en-US')}T | Completion ${s.completionTokens.toLocaleString('en-US')}T | Cache ${cache} | Cost $${s.cost.toFixed(6)}`
-}
-
 function normalizeCommandKey(alias, content) {
 	return `${alias}:${String(content || '').split(/\r?\n/).map((l) => l.trim().replace(/^\.\//, '')).filter(Boolean).sort().join('\n')}`
 }
@@ -85,6 +66,16 @@ async function computeAndLogUsage(session, modelInfo, messages, tempAnswer, elap
 	await session.logTrace({ type: 'llm_call', model: modelInfo.id, provider: modelInfo.provider, usage, duration: elapsed, cost, ...vFields })
 	if (!session._sessionStats) session._sessionStats = createSessionStats()
 	recordSessionCall(session._sessionStats, usage, cost)
+	const s = session._sessionStats
+	await saveSessionMeta(session._currentDb, {
+		id: session.id,
+		promptTokens: s.promptTokens,
+		completionTokens: s.completionTokens,
+		cacheTokens: s.cacheTokens,
+		tokens: s.promptTokens + s.completionTokens,
+		cost: Number(s.cost.toFixed(6)),
+		calls: s.calls,
+	}).catch(() => {})
 	return { usage, cost }
 }
 
@@ -233,6 +224,15 @@ export async function* processRequests(session, parsed, modifiedFiles, ctx, UI) 
 
 	for (const file of parsed.files) {
 		if (!file.filename?.startsWith('@') || file.filename === '@validate') continue
+		if (file.filename === '@title') {
+			const title = extractTitleText(file.content)
+			if (title) {
+				await saveSessionMeta(session._currentDb, { id: session.id, title })
+				await session.logTrace({ type: 'title', title })
+				yield show(title, 'info')
+			}
+			continue
+		}
 		if (file.filename === '@error') {
 			const msg = String(file.content || '').trim() || 'Model reported an error'
 			await session.logTrace({ type: 'model_error', message: msg }); yield show(msg, 'error'); continue

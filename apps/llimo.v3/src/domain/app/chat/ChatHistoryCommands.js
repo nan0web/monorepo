@@ -2,11 +2,15 @@ import { ModelAsApp, show, ask, result } from '@nan0web/ui'
 import { MESSAGE_SLICE_HELP, parseMessageSlice } from './MessageSlice.js'
 
 function normalizeSessionName(entry) {
-	const raw = String(entry?.name || entry?.path || entry?.uri || entry || '').trim()
-	const cleaned = raw.replace(/^@chat\/?/, '').replace(/\/+$/, '')
+	const raw = String(entry?.path || entry?.uri || entry?.name || entry || '').trim()
+	const cleaned = raw.replace(/^@chat\/?/, '').replace(/^\/+/, '').replace(/\/+$/, '')
 	if (!cleaned) return ''
 	const parts = cleaned.split('/').filter(Boolean)
-	return parts[0] || ''
+	if (parts.length > 1) return parts[0]
+	if (entry?.isDirectory) return parts[0]
+	// Plain string entry or top-level entry without extension (avoid index.csv, error.log, etc.)
+	if (typeof entry === 'string' && !parts[0].includes('.')) return parts[0]
+	return ''
 }
 
 /**
@@ -26,6 +30,119 @@ async function listSessionIds(chatDb) {
 	return [...ids].sort()
 }
 
+function parseJsonlRows(raw) {
+	if (Array.isArray(raw)) return raw
+	if (typeof raw !== 'string') return []
+	return raw.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+		try { return JSON.parse(l) } catch { return null }
+	}).filter(Boolean)
+}
+
+/**
+ * Extracts the first `maxWords` words from the first user message (excluding system/instructions).
+ * @param {Array<{ role: string, content: string }>} messages
+ * @param {number} [maxWords=12]
+ * @returns {string}
+ */
+export function extractFirstUserWords(messages = [], maxWords = 12) {
+	const firstUser = messages.find((m) => m?.role === 'user' && String(m.content || '').trim())
+	if (!firstUser) return ''
+	const cleaned = String(firstUser.content)
+		.replace(/---boundary(?::[^\n]*)?---/g, ' ')
+		.replace(/<[^>]+>/g, ' ')
+		.replace(/^[#>*\-\s]+/gm, '')
+		.replace(/\s+/g, ' ')
+		.trim()
+	if (!cleaned) return ''
+	const words = cleaned.split(' ')
+	return words.length > maxWords ? `${words.slice(0, maxWords).join(' ')}…` : words.join(' ')
+}
+
+function formatCompactTokens(tokens) {
+	const n = Number(tokens) || 0
+	if (n <= 0) return ''
+	if (n >= 1000) return `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}kT`
+	return `${n}T`
+}
+
+function formatCompactDate(iso) {
+	const d = iso ? new Date(iso) : null
+	if (!d || Number.isNaN(d.getTime())) return ''
+	const pad = (v) => String(v).padStart(2, '0')
+	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+async function loadSessionTraceStats(chatDb, sessionId) {
+	const stats = { tokens: 0, cost: 0, updatedAt: '', title: '' }
+	try {
+		const rows = parseJsonlRows(await chatDb.loadDocument(`${sessionId}/session_trace.jsonl`))
+		for (const row of rows) {
+			if (row?.ts && (!stats.updatedAt || String(row.ts) > stats.updatedAt)) stats.updatedAt = String(row.ts)
+			if (row?.type === 'title' && row.title) stats.title = String(row.title)
+			if (row?.type === 'llm_call') {
+				stats.tokens += (Number(row.usage?.promptTokens) || 0) + (Number(row.usage?.completionTokens) || 0)
+				stats.cost += Number(row.cost) || 0
+			}
+		}
+	} catch {}
+	return stats
+}
+
+/**
+ * Loads summary metadata for a session ID. Returns null for empty prefix directories (e.g. `2026`).
+ * @param {any} chatDb
+ * @param {string} sessionId
+ * @returns {Promise<{ id: string, title: string, updatedAt: string, tokens: number, cost: number } | null>}
+ */
+export async function loadSessionSummary(chatDb, sessionId) {
+	const meta = await chatDb.loadDocument(`${sessionId}/meta`).catch(() => null)
+	const messages = await loadMessages(chatDb, sessionId)
+	const trace = await loadSessionTraceStats(chatDb, sessionId)
+	const hasContent = Boolean(meta || messages.length > 0 || trace.updatedAt || trace.tokens > 0)
+	if (!hasContent) return null
+	const title = String(meta?.title || trace.title || extractFirstUserWords(messages, 12) || '').trim()
+	const tokens = Number(meta?.tokens) || trace.tokens || 0
+	const cost = Number(meta?.cost) || trace.cost || 0
+	const updatedAt = String(meta?.updatedAt || meta?.date || trace.updatedAt || '')
+	return { id: sessionId, title, updatedAt, tokens, cost }
+}
+
+/**
+ * Formats a session summary row for interactive selection.
+ * @param {{ id: string, title: string, updatedAt: string, tokens: number, cost: number }} summary
+ * @returns {string}
+ */
+export function formatSessionOptionLabel(summary) {
+	const shortId = summary.id.length > 12 ? summary.id.slice(0, 8) : summary.id
+	const parts = []
+	const date = formatCompactDate(summary.updatedAt)
+	if (date) parts.push(date)
+	parts.push(shortId)
+	const tok = formatCompactTokens(summary.tokens)
+	if (tok) parts.push(tok)
+	if (summary.cost > 0) parts.push(`$${summary.cost.toFixed(4)}`)
+	if (summary.title) parts.push(summary.title)
+	return parts.join(' · ')
+}
+
+/**
+ * Lists valid sessions with summary metadata, sorted newest first.
+ * @param {any} chatDb
+ * @returns {Promise<Array<{ id: string, title: string, updatedAt: string, tokens: number, cost: number }>>}
+ */
+async function listSessionSummaries(chatDb) {
+	const ids = await listSessionIds(chatDb)
+	const summaries = []
+	for (const id of ids) {
+		const s = await loadSessionSummary(chatDb, id)
+		if (s) summaries.push(s)
+	}
+	return summaries.sort((a, b) => {
+		const diff = String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))
+		return diff !== 0 ? diff : b.id.localeCompare(a.id)
+	})
+}
+
 /**
  * Loads messages from `<sessionId>/messages.jsonl` via the `@chat` DB mount.
  * @param {any} chatDb
@@ -35,12 +152,7 @@ async function listSessionIds(chatDb) {
 async function loadMessages(chatDb, sessionId) {
 	const messages = []
 	try {
-		const raw = await chatDb.loadDocument(`${sessionId}/messages.jsonl`)
-		const list = Array.isArray(raw)
-			? raw
-			: typeof raw === 'string'
-				? raw.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => JSON.parse(l))
-				: []
+		const list = parseJsonlRows(await chatDb.loadDocument(`${sessionId}/messages.jsonl`))
 		for (const msg of list) {
 			if (msg?.role && msg.content !== undefined) {
 				messages.push({ role: String(msg.role), content: String(msg.content) })
@@ -106,18 +218,20 @@ export class ChatSelectModel extends ModelAsApp {
 			yield show(error, 'error')
 			return result({ status: 'error', error })
 		}
-		const all = await listSessionIds(chatDb)
+		const all = await listSessionSummaries(chatDb)
 		const query = String(this.partialId || '').trim()
-		const matches = query ? all.filter((id) => id.includes(query)) : all
+		const matches = query
+			? all.filter((s) => s.id.includes(query) || s.title.toLowerCase().includes(query.toLowerCase()))
+			: all
 		if (matches.length === 0) {
 			const error = t(query ? ChatSelectModel.UI.noMatch : ChatSelectModel.UI.noSessions, { query })
 			yield show(error, query ? 'error' : 'warn')
 			return result({ status: 'error', error, matches: [] })
 		}
-		let picked = matches.length === 1 && query ? matches[0] : ''
+		let picked = matches.length === 1 && query ? matches[0].id : ''
 		if (!picked) {
-			const options = matches.map((id) => ({ title: id, value: id }))
-			const choice = yield ask('select', { help: t(ChatSelectModel.UI.selectPrompt), options, default: matches[0] })
+			const options = matches.map((s) => ({ title: formatSessionOptionLabel(s), value: s.id }))
+			const choice = yield ask('select', { help: t(ChatSelectModel.UI.selectPrompt), options, default: matches[0].id })
 			if (choice?.cancelled || !choice?.value) return result({ status: 'cancelled' })
 			picked = String(choice.value)
 		}
@@ -235,7 +349,9 @@ export const CHAT_HISTORY_COMMANDS = [ChatSelectModel, ChatShowModel, ChatExport
 export function resolveChatHistorySubcommand(data = {}) {
 	const rawPos = Array.isArray(data._positionals) ? data._positionals.map(String) : []
 	const firstInput = typeof data.input === 'string' ? data.input.trim() : ''
-	const tokens = firstInput ? [...firstInput.split(/\s+/), ...rawPos] : [...rawPos]
+	const tokens = firstInput
+		? (rawPos[0] === firstInput ? [...rawPos] : [...firstInput.split(/\s+/), ...rawPos])
+		: [...rawPos]
 	if (tokens.length === 0) return null
 	const cmdName = tokens[0]
 	const Model = CHAT_HISTORY_COMMANDS.find((C) => C.alias === cmdName)

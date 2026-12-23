@@ -56,6 +56,11 @@ Command call (bare alias in header, arguments inside body):
 src
 ---boundary---
 
+Chat title (emit only on the first reply or when the topic meaningfully changes; if `AGENTS.md` defines `## Категорізація title`, pick an icon from it):
+---boundary:@title---
+🔒 Short topic title
+---boundary---
+
 ## Tools
 <!--TOOLS_MD-->
 
