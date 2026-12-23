@@ -1219,7 +1219,12 @@ export default class DBBase {
 		const baseName = String(markerName).split('/').pop() || ''
 		const exts = baseName.includes('.')
 			? ['']
-			: /** @type {typeof DBBase} */ (this.constructor).DATA_EXTNAMES || ['.nan0', '.json', '.yaml', '.yml']
+			: /** @type {typeof DBBase} */ (this.constructor).DATA_EXTNAMES || [
+					'.nan0',
+					'.json',
+					'.yaml',
+					'.yml',
+				]
 
 		let current = target
 		let foundDir = null

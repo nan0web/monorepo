@@ -6,11 +6,14 @@ Fix two bugs surfaced by `@nan0web/nan0web.app` SSR tests and `@nan0web/db` rele
 2. `DBBase.createRootUp()` returns `found.root === '/root/a/b'` instead of the relative delta `'a/b'` when `foundDir === '/root'` and `target === '/root/a/b'`.
 
 ## Target Files
-- `[MODIFY]` `packages/db/src/DB/parts/DBFetch.js` (done — `try/catch` around `structuredClone(result)`)
-- `[MODIFY]` `packages/db/src/DB/parts/DBBase.js` (done — normalized `foundDir`/`target` as directories with trailing `/` before calling `relative()`)
-- `[MODIFY]` `packages/db/releases/3/6/v3.6.1/task.spec.js` (done — English descriptions + `DataCloneError` regression test)
-- `[MODIFY]` `packages/db/releases/3/6/v3.6.3/task.spec.js` (done — fixed `DB` import path)
-- `[NEW]` `packages/db/src/test/releases/3/6/v3.6.3/task.test.js` (done — migrated `v3.6.3` regression test)
+- `[MODIFY]` `src/DB/parts/DBFetch.js` (done — `try/catch` around `structuredClone(result)`)
+- `[MODIFY]` `src/DB/parts/DBBase.js` (done — normalized `foundDir`/`target` as directories with trailing `/` before calling `relative()`)
+- `[MODIFY]` `releases/3/6/v3.6.1/task.spec.js` (done — English descriptions + `DataCloneError` regression test)
+- `[MODIFY]` `releases/3/6/v3.6.3/task.spec.js` (done — fixed `DB` import path)
+- `[NEW]` `src/test/releases/3/6/v3.6.3/task.test.js` (done — migrated `v3.6.3` regression test)
+- `[NEW]` `src/test/releases/3/6/v3.6.4/task.test.js` (done — migrated `v3.6.4` regression test)
+- `[NEW]` `releases/3/6/v3.6.4/user.md` (done)
+- `[NEW]` `releases/3/6/v3.6.4/task.spec.js` (done)
 
 ## Definition of Done
 - [x] `DBFetch.fetchMerged()` does not throw `DataCloneError` for documents containing functions.
