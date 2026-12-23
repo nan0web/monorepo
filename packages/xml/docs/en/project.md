@@ -105,7 +105,7 @@ This phase is not implemented — the package is a pure library with no UI compo
 
 - Implement `XMLTransformer.decode()` — reverse transformation XML → nan•object
 - RegExp-based parser with zero external dependencies
-- RSS/Atom feed support (`eaukraine.eu` pipeline)
+- RSS/Atom feed support (news parser pipeline)
 - Round-trip verification: `encode(data) → xml → decode(xml) → data₂` ≈ `data`
 - Documented in `REQUESTS.md`
 

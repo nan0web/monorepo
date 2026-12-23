@@ -41,11 +41,11 @@
   "devDependencies": {
     "@nan0web/icons": "workspace:*",
     "@nan0web/ui-cli": "workspace:*",
-    "js-yaml": "^4.1.1",
+    "js-yaml": "^5.5.0",
     "knip": "^5.88.1",
     "lit": "^3.3.2",
     "typescript": "^5.9.3",
-    "vite": "^7.3.1"
+    "vite": "^8.3.8"
   },
   "license": "ISC",
   "author": "YaRaSLove (ЯRаСлав) <support@yaro.page>"

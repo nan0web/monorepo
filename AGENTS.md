@@ -11,7 +11,7 @@ intent: "Протокол платформи NaN•Web: Model-as-Schema, $db, OL
 > [!CRITICAL]
 > **ОБОВ'ЯЗКОВИЙ СТАРТ СЕСІЇ (BEFORE ANY OTHER ACTION):**
 > 1. **Мова:** Усі думки та відповіді користувачу — **ВИКЛЮЧНО українською мовою** (`locale: uk`).
-> 2. **Перша дія:** Першим же викликом прочитай `../AGENTS.md` **відносно директорії ЦЬОГО файлу** (і далі каскадом вгору по `../AGENTS.md` до $L_0$) та `docs/uk/workflows/architechnomag.md`. Якщо задача стосується `apps/` або `packages/`, також прочитай `apps/AGENTS.md` / `packages/AGENTS.md` та локальний `AGENTS.md` у цільовому пакеті/додатку (якщо існує).
+> 2. **Перша дія:** Першим же викликом прочитай `../AGENTS.md` **відносно директорії ЦЬОГО файлу** (і далі каскадом вгору по `../AGENTS.md` до $L_0$) та `docs/uk/workflows/architechnomag.md`. За наявності MCP `nan0web-knowledge` також виклич `compose_agents_md` для цільового `AGENTS.md` (або `AGENTS.md` у поточній директорії) для детермінованої збірки каскаду `L0 → leaf`. Якщо задача стосується `apps/` або `packages/`, також прочитай `apps/AGENTS.md` / `packages/AGENTS.md` та локальний `AGENTS.md` у цільовому пакеті/додатку (якщо існує).
 > 3. **Без цього старту продовжувати роботу заборонено.**
 
 ## ⚡ Інваріанти Платформи NaN•Web ($L_2$)
@@ -25,8 +25,10 @@ intent: "Протокол платформи NaN•Web: Model-as-Schema, $db, OL
    3) **Типи:** `.d.ts` файли.
    4) **Код (останній крок):** `src/**/*.js`.
 5. **Snippets & Recipe Gate (Заборона Legacy Mimicry):** Перед створенням моделі, команди, тесту чи конфігу виклич MCP `get_snippet` (або `pnpm run snippet <kind>`, якщо MCP недоступний) для отримання канонічного шаблону $\le 40$ рядків (`model`, `app`, `app-options`, `story`, `spec`, `ui-component`, `adapter`, `config`). Для складних сценаріїв читай [`docs/uk/recipes/`](./docs/uk/recipes/). Брати приклад із сусідніх файлів у `apps/*` чи `packages/*` дозволено **лише** якщо немає відповідного сніпета чи рецепту.
-6. **Ready-to-Code Gate (Знайомство перед Кодом):** Перед написанням першого рядка коду агент проходить фазу знайомства (каскад `AGENTS.md` → релевантні рецепти `docs/uk/recipes/` → цільовий код і тести), декларує Архітектору `targetFiles` та архітектурні рішення зі словами **«Я готовий писати код»**, і лише після цього переходить до імплементації.
+6. **Ready-to-Code Gate (Знайомство перед Кодом та Spec-Audit):** Перед написанням першого рядка коду агент проходить фазу знайомства (каскад `AGENTS.md` → релевантні рецепти `docs/uk/recipes/` → цільовий код і тести). Якщо задача стосується UI, CLI чи локалізації — обов'язково прочитай `docs/uk/workflows/i18n-standards.md`, `i18n-builder.md` та `data-architecture.md`. Будь-який список `targetFiles` із беклогу/ТЗ перевіряється на відповідність цим стандартам *до* старту кодування (при конфлікті — виправляється у плані). Після цього агент декларує Архітектору `targetFiles` та архітектурні рішення зі словами **«Я готовий писати код»**, і лише потім переходить до імплементації.
 7. **AI-Friendly Код (512-Token Budget):** Функції та методи (разом із лаконічним JSDoc) не повинні перевищувати **35–40 рядків** (~1200–1400 символів), щоб гарантовано поміщатися у 512-токенне вікно ембедінг-моделей без обрізання (деталі в [`code-style.md`](./docs/uk/workflows/code-style.md)).
+
+8. **Strict Contracts (Жорсткі Контракти):** Кожен об'єкт, що передається між публічними функціями (особливо методами моделей), описується як `Model-as-Schema`, `ModelAsApp` або `@typedef`/`.d.ts`. Анонімні `Object`/`any`/літерали в публічних сигнатурах заборонені (деталі: [`strict-contracts.md`](./docs/uk/workflows/strict-contracts.md)).
 
 ## 🧪 Протокол Тестування та Інспекції ($L_2$)
 
@@ -44,6 +46,8 @@ intent: "Протокол платформи NaN•Web: Model-as-Schema, $db, OL
 - Оголошувати ES Class Fields (`field = defaultValue`) у підкласах `Model` (затирає дані з `super(data)`).
 - Передавати явні розширення (`.nan0`, `.yaml`, `.json`) у `this.$db.saveDocument()` / `loadDocument()`.
 - Хардкодити рядки в UI замість словників `@nan0web/i18n` та метаданих моделей.
+- Створювати саморобні JS-словники перекладів (`src/i18n/*.js`, `locales/*.js`) в обхід `data/_/t.nan0`, `data/<locale>/_/t.nan0` та `@nan0web/i18n` (`I18nDb`, `t()`).
+- Використовувати тернарники чи умови локалі у коді (`locale === 'en' ? ... : ...`, `dict[loc]`) замість резолву через `I18nDb` / `t()`.
 - Конструювати сирі об'єкти інтенцій (`{ type: 'show', ... }`, `{ type: 'log', ... }`, `{ type: 'progress', ... }`) замість виклику хелперів з `@nan0web/ui` (`show()`, `log()`, `progress()`, `ask()`, `render()`, `result()`).
 
 ## 🗂 Лінивий Індекс Воркфлоу (`docs/uk/workflows/*.md`)
@@ -52,7 +56,7 @@ intent: "Протокол платформи NaN•Web: Model-as-Schema, $db, OL
 
 | Категорія задачі | Ключові воркфлоу (`docs/uk/workflows/`) |
 | :--- | :--- |
-| **1. Ядро та Контекст** | `architechnomag.md`, `cocodev.md`, `cnai-context.md`, `llm-measure-protocol.md`, `mcp-knowledge-base.md` |
+| **1. Ядро та Контекст** | `cocodev-orchestrator.md` (**«Запускай оркестратор»**), `architechnomag.md`, `cocodev.md`, `cnai-context.md`, `llm-measure-protocol.md`, `mcp-knowledge-base.md` |
 | **2. Релізи та Задачі** | `release.md`, `release-pipeline.md`, `seed-analysis.md`, `task-pool.md`, `npm-release.md`, `commit.md` |
 | **3. Моделі та Дані** | `model-as-app.md`, `model-schema.md`, `model-as-app-cli.md`, `data-architecture.md`, `code-style.md` |
 | **4. OLMUI та Інтерфейси** | `app-pipeline.md` (`01`..`09`), `olm-ui-architecture-core.md`, `ui-cli-standards.md`, `payload-cms-models.md` |

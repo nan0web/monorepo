@@ -1,6 +1,6 @@
 # Universal Project & Blocks Architecture (Universal Project & Blocks Spec)
 
-> **Purpose:** This document is the mandatory standard (Constitution) for starting or refactoring any project in the `nan.web` ecosystem (e.g., `usarch.org`, `llimo.app`, financial applications, etc.). It ensures unity of architecture, isolation of abstractions, and Data-Driven UI.
+> **Purpose:** This document is the mandatory standard (Constitution) for starting or refactoring any project in the `nan.web` ecosystem (e.g., educational platforms, `llimo.app`, financial applications, etc.). It ensures unity of architecture, isolation of abstractions, and Data-Driven UI.
 
 ---
 
@@ -35,7 +35,7 @@ _Before writing code, we determine the essence of the project and its place in t
 
 2. **Abstraction (Base App):**
    - **FORBIDDEN** to immediately write hard-coupled UI for a specific project (e.g., "UI for the school of archetypics").
-   - **MANDATORY**: Define a universal nan•app (e.g., `@nan0web/learn.app`, `@nan0web/chat.app`, `@nan0web/shop.app`), by extending which we will get our project. The project (like `usarch`) only configures the design and applies these basic modules.
+   - **MANDATORY**: Define a universal nan•app (e.g., `@nan0web/learn.app`, `@nan0web/chat.app`, `@nan0web/shop.app`), by extending which we will get our project. The target project only configures the design and applies these basic modules.
 3. **Terminology (Glossary):**
    - Definition of terms at the level of the philosophy of the co-creators of the idea and its virtualization into an application.
    - Definition of terms (Student -> Member, Course -> Course, etc.).

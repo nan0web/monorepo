@@ -1,50 +1,128 @@
 ---
-description: CoCoDev — Continuous Collaborative Development (Фрактальний цикл K <= 7)
+description: CoCoDev v2 — Універсальне дерево 7 кроків (01-intent → 07-sync)
 ---
 
-# CoCoDev — Continuous Collaborative Development (Фрактальний цикл $K \le 7$)
+# CoCoDev v2 — Continuous Collaborative Development ($K \le 7$)
 
-> **Парадигма:** Будь-яка задача (ПЗ, архітектура, гра, дизайн) описується функціоналом перетворення $T: (\mathcal{I}, \mathcal{P}, \mathcal{E}) \xrightarrow{\mathcal{R}} \mathcal{O}$ (Намір $\mathcal{I}$, Патерни/Протоколи $\mathcal{P}$, Середовище $\mathcal{E}$ через Ресурси $\mathcal{R}$ → Артефакт результату $\mathcal{O}$) і розгортається у фрактальний цикл із не більше ніж **7 кроків** на кожному рівні.
-
----
-
-## Рівень 1: Універсальний 7-кроковий цикл
-
-1. **Intent ($\mathcal{I}$ — Намір):** Людина або агент формулює ціль і $\le 7$ критеріїв прийомки (`task.md`, `plan.md`, GDD, специфікація).
-2. **Knowledge ($\mathcal{K}$ — Знання через MCP + `targetFiles`):** Перед будь-яким `grep` чи `read_file` агент **обов'язково** запитує активні MCP-сервери (`search_knowledge_base`, `get_resource`, `inspect_api_contract`). На виході цього кроку агент **обов'язково фіксує білий список `targetFiles`** (`[NEW]` / `[MODIFY]`) перед зміною коду.
-   - *Fallback (якщо локальний векторний embedder недоступний):* `nan0inspect api <path>` → `README.md` → `types/**/*.d.ts`.
-3. **Model ($\mathcal{M}$ — Архітектура / Схема):** Проєктування чистої моделі (`Model-as-Schema` для даних/конфігів, `ModelAsApp` для виконуваних команд) без прив'язки до ОС/UI — лише через віртуальні маунти `this.$db`.
-4. **Contract ($\mathcal{C}$ — Контракт / TDD):** Створення сценарного/контрактного тесту (`*.story.js`, `task.spec.js`) на In-Memory `@nan0web/db` (або прототипу) до написання реалізації.
-5. **Build ($\mathcal{B}$ — Реалізація):** Мінімальний чистий код або контент для проходження контракту.
-6. **Inspect ($\mathcal{V}$ — Аудит):** Автоматична перевірка: `test:all`, `release:spec`, `nan0inspect`, `tsc`, а також скоуп-ізоляція `git diff --name-only` відносно задекларованого `targetFiles`.
-7. **Sync ($\mathcal{S}$ — Синхронізація):** Релізний цикл (`@nan0web/release`: `validate` / `seal` / `close` для `releases/X/Y/vX.Y.Z/`), оновлення індексу знань (`pnpm run ai:index`), фіксація рішень Архітектора в `user.md` / `task.md` та виявлених прогалин у `releases/backlog.md`.
+> **Парадигма:** Будь-яка задача описується функціоналом перетворення $T: (\mathcal{I}, \mathcal{P}, \mathcal{E}) \xrightarrow{\mathcal{R}} \mathcal{O}$ (Намір $\mathcal{I}$, Патерни/Протоколи $\mathcal{P}$, Середовище $\mathcal{E}$ через Ресурси $\mathcal{R}$ → Артефакт результату $\mathcal{O}$) і розгортається у фрактальне дерево рівно з **7 кроків** (`01-intent/` … `07-sync/`).
 
 ---
 
-## Рівень 2: Конфігурований стандарт для `nan0web` (`nan0web.nan0`)
+## Рівень 1: Універсальне дерево 7 кроків
 
-Кожен крок має двошарову конфігурацію (**глобальна за замовчуванням** `~/.nan0web/nan0web.nan0` + **локальна на рівні репо/проєкту** `nan0web.nan0` та `inspect.config.nan0`), типізовану через `NaN0WebConfig`:
+Нумерація вузлів `01-intent/` … `07-sync/` забезпечує стабільне сортування у файловій системі та однозначну адресацію між воркфлоу, скілами (`~/.gemini/config/skills/cocodev/`) і ранерами (`llimo.v3`).
 
-- **1. Intent (`IntentStep`):** `task.md` + `user.md` (фідбек) у `releases/X/Y/vX.Y.Z/`, ліміт `maxCriteria <= 7`.
-- **2. Knowledge (`KnowledgeStep`):** Пріоритет активних MCP (`nan0web-knowledge`, `nan0web-inspect`), fallback на `README.md` / `*.d.ts`, обов'язкова декларація `targetFiles`.
-- **3. Model (`ModelStep`):** Чистий `ModelAsApp` / `Model`, залежності через `this.$db` / `this.$UI`, JSDoc конструктора `Partial<import('@nan0web/types').ModelOptions>`.
-- **4. Contract (`ContractStep`):** `*.story.js` та `task.spec.js` на In-Memory `@nan0web/db` з віртуальними маунтами (`@app`, `@gemini`, `@cursor`, `~` тощо).
-- **5. Build (`BuildStep`):** Реалізація без `fs`/`path`/`os`/`process` у домені; запуск скриптів виключно через `pnpm run ...`; без явних розширень у `saveDocument`/`loadDocument`.
-- **6. Inspect (`InspectStep`):** `pnpm run release:spec`, `pnpm run test:all`, `pnpm run inspect` (винятки — лише декларативно через `inspect.config.nan0`), перевірка `git diff` у межах `targetFiles`.
-- **7. Sync (`SyncStep`):** Реліз за [release.md](./release.md), оновлення індексу `nan0web-knowledge` (`pnpm run ai:index`) та беклогу `releases/backlog.md`.
+1. **`01-intent/` ($\mathcal{I}$ — Намір):** Людина або агент формулює ціль і $\le 7$ критеріїв прийомки (`task.md`, `user.md`, `plan.md`, специфікація).
+2. **`02-knowledge/` ($\mathcal{K}$ — Знання через CNAI/MCP + `targetFiles`):** Перед будь-яким `grep` чи `read_file` агент запитує активні MCP-сервери (`search_knowledge_base`, `get_resource`, `inspect_api_contract`) або `cnai search` / `cnai refs`. На виході фіксується білий список `targetFiles` (`[NEW]` / `[MODIFY]`) до зміни коду.
+   - *Fallback:* `nan0inspect api <path>` → `README.md` → `types/**/*.d.ts`.
+3. **`03-model/` ($\mathcal{M}$ — Архітектура / Схема):** Кожен об'єкт на публічних межах має жорсткий контракт — `Model-as-Schema`, `ModelAsApp` або `@typedef` ([strict-contracts.md](./strict-contracts.md)). Залежності подаються через `this.$db` / `this.$UI`. Для мультиінтерфейсних проєктів використовується гілка **`03-model/ui-matrix/`** (`adapter`, `cli`, `chat`, `web`, `mobile`).
+4. **`04-contract/` ($\mathcal{C}$ — Контракт / TDD):** Створення сценарного або контрактного тесту (`*.story.js`, `task.spec.js`) на In-Memory `@nan0web/db` **до** написання реалізації (**TDD Red**).
+5. **`05-build/` ($\mathcal{B}$ — Реалізація):** Мінімальний чистий код або контент для проходження контракту (**TDD Green**). UI-адаптери реалізуються у підгілці `05-build/ui/` (`adapter`, `cli`, `chat`, `web`, `mobile`).
+6. **`06-inspect/` ($\mathcal{V}$ — Аудит):** Детермінована перевірка: `gate` (`node bin/release-guard.js && nan0inspect gate`), `release:guard` (підтримує `--staged` та багатопозиційний фільтр пакетів/додатків: `node bin/release-guard.js apps/llimo.v3 packages/i18n`), `test`, `test:stories`, `test:all`, `release:spec`, `inspect`, `build`, а також скоуп-ізоляція `git diff --name-only` відносно `targetFiles`.
+7. **`07-sync/` ($\mathcal{S}$ — Синхронізація):** Pre-commit хук `.husky/pre-commit` автоматично запускає `node bin/release-guard.js --staged`, блокуючи коміт без актуальних `releases/X/Y/vX.Y.Z/{task.md,user.md,task.spec.js}` і секції `## Target Files`. Далі — релізний цикл (`@nan0web/release`: `release:validate` / `release:seal` / `release:close` для `releases/X/Y/vX.Y.Z/`), оновлення індексу знань (`cnai index --tier all`), фіксація рішень Архітектора в `user.md` / `task.md` та виявлених прогалин у `releases/backlog.md`.
+
+---
+
+## Рівень 2: Мапа `cocodev` у `nan0web.nan0` та контракт `help`
+
+Скрипти `package.json` зберігають **чисті ідіоматичні імена без цифр** (`test`, `test:stories`, `test:all`, `release:spec`, `inspect`, `build`, `release:validate`, `release:seal`, `release:close`).
+
+Зв'язок між 7 вузлами CoCoDev та реальними npm-скриптами проєкту задається декларативною мапою `cocodev` у `nan0web.nan0` (двошарова конфігурація: глобальна `~/.nan0web/nan0web.nan0` + локальна `nan0web.nan0`):
+
+```yaml
+cocodev:
+  01-intent:
+    docs: ["releases/X/Y/vX.Y.Z/task.md", "releases/X/Y/vX.Y.Z/user.md"]
+    maxCriteria: 7
+  02-knowledge:
+    mcp: ["nan0web-knowledge", "nan0web-inspect"]
+    requireTargetFiles: true
+  03-model:
+    domainDir: "src/domain"
+    models: ["Model-as-Schema", "ModelAsApp"]
+    uiMatrix: ["adapter", "cli", "chat", "web", "mobile"] # повний список: packages/ui-*
+  04-contract:
+    scripts: ["release:spec", "test:stories"]
+  05-build:
+    scripts: ["build"]
+    uiDir: "src/ui"
+  06-inspect:
+    scripts: ["release:guard", "gate", "test", "test:all", "inspect"]
+  07-sync:
+    scripts: ["release:validate", "release:seal", "release:close"]
+    hooks: [".husky/pre-commit (node bin/release-guard.js --staged)"]
+```
+
+### Контракт команди `help`
+
+Команда `help` (на рівні CLI/раннера `nan0web` або `llimo`) читає мапу `cocodev` із `nan0web.nan0` і виводить:
+- поточний вузол циклу (`01-intent` … `07-sync`);
+- прив'язані до кожного вузла реальні команди з `package.json` (`pnpm run <script>`);
+- відсутні або необов'язкові скрипти (без вигадування неіснуючих команд);
+- підказку щодо активних проєкцій `uiMatrix` для поточного пакета/додатка.
 
 ---
 
 ## Ліниве підключення спеціалізованих воркфлоу
 
-Щоб не перевантажувати контекст на старті сесії, агент завантажує дочірні воркфлоу **лише на відповідному кроці**:
+Щоб не перевантажувати контекст на старті сесії, агент завантажує дочірні воркфлоу та піддиректорії скіла `~/.gemini/config/skills/cocodev/` **лише на відповідному кроці**:
 
-| Крок CoCoDev | Спеціалізовані воркфлоу |
-| :--- | :--- |
-| **1. Intent** | [seed-analysis.md](./seed-analysis.md), [release-pipeline.md](./release-pipeline.md) |
-| **2. Knowledge** | [cnai-context.md](./cnai-context.md), [mcp-knowledge-base.md](./mcp-knowledge-base.md) |
-| **3. Model** | [model-as-app.md](./model-as-app.md), [model-schema.md](./model-schema.md), [data-architecture.md](./data-architecture.md) |
-| **4. Contract** | [olmui-scenario-test.md](./olmui-scenario-test.md), [llm-measure-protocol.md](./llm-measure-protocol.md) |
-| **5. Build** | [code-style.md](./code-style.md), [llimo.md](./llimo.md) |
-| **6. Inspect** | [self-audit-protocol.md](./self-audit-protocol.md), [check.md](./check.md) |
-| **7. Sync** | [release.md](./release.md), [task-pool.md](./task-pool.md) |
+| Вузол CoCoDev | Спеціалізовані воркфлоу | Скіл-піддиректорія |
+| :--- | :--- | :--- |
+| **`01-intent/`** | [seed-analysis.md](./seed-analysis.md), [release-pipeline.md](./release-pipeline.md) | `cocodev/01-intent/README.md` |
+| **`02-knowledge/`** | [cnai-context.md](./cnai-context.md), [mcp-knowledge-base.md](./mcp-knowledge-base.md) | `cocodev/02-knowledge/README.md` |
+| **`03-model/`** | [strict-contracts.md](./strict-contracts.md), [model-as-app.md](./model-as-app.md), [model-schema.md](./model-schema.md), [data-architecture.md](./data-architecture.md), [app-pipeline.md](./app-pipeline.md) | `cocodev/03-model/README.md`, `cocodev/03-model/ui-matrix/README.md` |
+| **`04-contract/`** | [strict-contracts.md](./strict-contracts.md), [olmui-scenario-test.md](./olmui-scenario-test.md), [llm-measure-protocol.md](./llm-measure-protocol.md) | `cocodev/04-contract/README.md` |
+| **`05-build/`** | [code-style.md](./code-style.md), [llimo.md](./llimo.md), [app-pipeline.md](./app-pipeline.md) | `cocodev/05-build/README.md` |
+| **`06-inspect/`** | [self-audit-protocol.md](./self-audit-protocol.md), [check.md](./check.md) | `cocodev/06-inspect/README.md` |
+| **`07-sync/`** | [release.md](./release.md), [task-pool.md](./task-pool.md) | `cocodev/07-sync/README.md` |
+
+> **Оркестрація:** Для багатокрокових задач та релізів використовується [cocodev-orchestrator.md](./cocodev-orchestrator.md) (команда **«Запускай оркестратор»** або **«Запускай дирижера»**) та глобальний скіл `~/.gemini/config/skills/cocodev-orchestrator/SKILL.md`.
+
+---
+
+## Рівень 3: Проєкції за реальними доменами 7i
+
+7-кроковий цикл CoCoDev працює однаково з агентами, у команді людей або індивідуально як чек-лист.
+Точкою входу для маршрутизації наміру між доменами може слугувати щоденник (`arch/diary/YYYY/MM/DD/`): після розбору `story.md` / `rada.md` агент пропонує цільові домени й формує `01-intent/` у відповідному проєкті.
+
+| Крок | `src/` → `software` | `env/` → `horod` / `home` | `i/` → `work` / `body` | `we/` → `cases` | `arch/` → `books` / `business` |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`01-intent/`** | `task.md`, $\le 7$ DoD | Мета сезону, грядки, енергосистеми | Ціль проєкту, здоров'я, режим дня | Мета позову, звернення або захисту | Ключова теза, читач, бізнес-ціль |
+| **`02-knowledge/`** | CNAI, MCP, `targetFiles` | Стан ґрунту, погода, наявне залізо | Медичні/робочі факти, ресурси | Факти, докази, норми права | Джерела, архіви, ринок, розділи |
+| **`03-model/`** | `Model-as-Schema`, `ui-matrix/` | Схема грядок, проводки, резерву | План навантаження, розклад, ролі | Структура позиції, причинно-наслідкові зв'язки | Каркас книги, зміст, бізнес-модель |
+| **`04-contract/`** | `*.story.js`, `task.spec.js` (TDD) | Dry-run навантаження, чек-лист безпеки | Контрольні показники та межі | Контрольний список доказів і ризиків | План перевірки фактів, стилю, юніт-економіки |
+| **`05-build/`** | Мінімальний код, `05-build/ui/` | Посів, монтаж, підключення | Регулярна практика, виконання роботи | Текст документа, подання, листи | Написання розділу, запуск продукту |
+| **`06-inspect/`** | `test:all`, `inspect`, `git diff` | Сенсори, фактичний вихід, безпека | Самопочуття, фактичний результат | Юридичний аудит, додатки, дати | Вичитка, перевірка фактів, фінанси |
+| **`07-sync/`** | Реліз, `cnai index`, `backlog.md` | Журнал сезону, план на наступний | Підсумок циклу, корекція курсу | Реєстрація подання, календар засідань | Версія рукопису, звіт, наступний крок |
+
+**Незмінний інваріант:** **`04-contract/` формулюється до `05-build/`**, незалежно від домену та наявності агентів.
+
+---
+
+## Рівень 4: Adaptive Depth (`L0 / L1 / L2`) — мінімізація накладних витрат
+
+Замість одного важкого конвеєра для всіх задач на вході обирається мінімальний безпечний режим:
+
+| Режим | Тригер (коли обирати) | Які кроки виконуються | Артефакти |
+| :--- | :--- | :--- | :--- |
+| **L0 — Micro (Direct Fix)** | 1 файл, ≤ ~10–15 рядків; без зміни публічного API, схеми даних чи безпеки (опечатка, 1-рядковий баг, локальний рефактор) | `01-intent` (1 рядок у чаті) → `05-build` → `06-inspect` (таргетний тест/лінтер) | Жодних нових тек `01..07`; лише diff + 1 рядок доказу перевірки |
+| **L1 — Mini (Focused Change)** | 2–3 файли в одному пакеті/домені; локальна фіча або багфікс із відомою причиною | `01-intent` + `04-contract` (швидкий TDD-тест) → `05-build` → `06-inspect` → `07-sync` (короткий запис у чаті або `todo.md` / `releases/backlog.md`) | Компактний план у чаті (або 1 файл), без повного дерева |
+| **L2 — Full (CoCoDev 7-step)** | Новий модуль/архітектура, крос-доменна задача (`arch` ↔ `src` ↔ `env`), зміна контракту/API, публікація, правові/фінансові рішення | Повні 7 кроків: `01-intent/` … `07-sync/` | Повна структура артефактів і детермінований `06-inspect/` |
+
+**4 правила-запобіжники проти бюрократії:**
+1. **Вибір мінімального безпечного режиму (Risk-Gated Entry):** стартувати з найлегшого режиму (`L0`/`L1`), а підвищувати до `L2` лише при спрацюванні тригера (API, безпека, крос-доменність, >3 файлів, невідома причина).
+2. **Ескалація по факту (Fail-to-Full):** якщо `L0`-фікс не спрацював з першої спроби або зачепив сусідні файли — стоп і автоматичне підвищення до `L1` / `L2`.
+3. **Жодних порожніх артефактів «для галочки»:** не створювати директорії `01-intent/`…`07-sync/`, якщо крок точно фіксується одним абзацом у чаті.
+4. **Пакетний `07-sync/` (Batching):** мікрозадачі не оновлюють індекси й щоденник поодинці — вони згортаються в один підсумок наприкінці сесії або дня (`E_day`).
+
+---
+
+## Чек-лист $S_6$ (`07-sync/` → памʼять і зворотний звʼязок)
+
+Щоб `07-sync/` працював як замкнена петля памʼяті ($S_6 = 9$ у формулі `EEF`), перевіряються 4 пункти:
+
+- [ ] **Outcome Delta (`07-sync/` → `01-intent/`):** зафіксовано коротку дельту *«очікували X → отримали Y → причина розбіжності»* (3–5 рядків, без сирих логів) для повторного використання на старті схожих задач.
+- [ ] **Sync-гейт (двосторонні посилання + індекс):** оновлено індекс домену (`cnai index`), `README.md` / `todo.md` (або `releases/backlog.md`) та перевірено двосторонні лінки (`arch/diary` ↔ `targetDomain`).
+- [ ] **Запобіжник від «мертвих» рішень (TTL / Drift Check):** перевірено, чи не зависли `todo` / чернетки з `story.md` без руху понад 7–14 днів — кожна або переведена в дію, або свідомо закрита зі статусом `Skip` і причиною.
+- [ ] **Зовнішній контур (`P_priv` + 1 канал publish):** для публічних матеріалів перевірено фільтр приватності `P_priv` та відпрацьовано принаймні один канал публікації (наприклад, чернетка SSG або Telegram).

@@ -63,10 +63,21 @@ models: ['Document', 'Content', 'ModelAsApp', 'NavContract', 'FormContract', 'Di
 - [ ] **TERM-1**: Розмежування специфікації `@nan0web/ui-cli` (stream) та `@nan0web/ui-tui` (full-screen alternative buffer).
 - [ ] **TDD-3**: Валідація контрактів адаптерів та повний зелений прогін тестів.
 
+### 🔹 Сесія 4: Суверенний Адаптивний Шар Користувача та Zero-Mouse Навігація
+
+> Специфікація: [`packages/ui/docs/uk/contracts/user-adaptive-layer.md`](../../../docs/uk/contracts/user-adaptive-layer.md)
+
+- [ ] **LAYER-1**: Чиста функція злиття `resolveUserLayer(baseContent, userPatch)` (порядок блоків, приховування, `$variant`, токени теми).
+- [ ] **LAYER-2**: Інтеграція з локальним сховищем `@nan0web/db-browser` (збереження, скидання до бази, експорт/імпорт пресету `.nan0`).
+- [ ] **NAV-1**: Контракт `SuperKeySlot` та пагінований 5-позиційний курсор з підтримкою профілів `hand: 'left' | 'right' | 'both'` (`CMD + §..6` / `CMD + 6..=`, `QWERT`/`YUIOP`) і навігацією по гілці дерева.
+- [ ] **NAV-2**: Хоткей-тригер голосового надиктовування (`@nan0web/ui-voice` / STT) у поточне сфокусоване поле для повної роботи без миші (Zero-Mouse).
+- [ ] **TDD-4**: Контрактні тести `resolveUserLayer` та `SuperKeySlot` у `releases/3/5/v3.5.0/task.spec.js`.
+
 ## ✅ Acceptance Criteria (DoD)
 
 - [ ] Всі контрактні тести в `releases/3/5/v3.5.0/task.spec.js` успішно проходять (`pnpm run release:spec`).
 - [ ] `Document` коректно розгортає `$content` з пасивними блоками та інтерактивними моделями додатків.
 - [ ] Моделі підтримують стандартизований видобуток `$collection` / `$slug` / `$title`.
 - [ ] Контракт `AppRunner` описує життєвий цикл генератора у веб-оточенні без блокування DOM.
+- [ ] Реалізовано локальний адаптивний шар `resolveUserLayer` і Zero-Mouse навігацію (`left` / `right` / `both` + voice trigger).
 - [ ] Повна перевірка `pnpm test` та `pnpm run test:types` завершується з кодом 0.

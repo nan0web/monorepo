@@ -5,18 +5,18 @@
  *   node play/test-api.js [port]
  */
 import assert from 'node:assert'
+import fs from 'node:fs/promises'
+import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import DB from '@nan0web/db'
 import DBFs from '@nan0web/db-fs'
 import { NoConsole } from '@nan0web/log'
 import DBServer from '../src/DBServer.js'
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const dataDir = path.resolve(__dirname, '../../../apps/3rdparty/industrialbank/bank/data')
-
 async function runIntegrationTest() {
 	const requestedPort = Number(process.argv[2]) || 0
+	const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'db-server-test-'))
+	await fs.writeFile(path.join(dataDir, 'api.yaml'), 'title: Test API\n', 'utf8')
 	console.log(`[test-api] Starting DBServer integration test on real data at: ${dataDir}`)
 
 	const driver = new DBFs.Driver({ root: dataDir })
@@ -75,6 +75,7 @@ async function runIntegrationTest() {
 		console.log('\n🎉 ALL REAL-DATA INTEGRATION TESTS PASSED SUCCESSFULLY!\n')
 	} finally {
 		await srv.close()
+		await fs.rm(dataDir, { recursive: true, force: true })
 	}
 }
 

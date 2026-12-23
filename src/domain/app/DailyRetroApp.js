@@ -1,5 +1,4 @@
 import { ModelAsApp, progress, show, result } from '@nan0web/ui'
-import { CommandHelp } from '@nan0web/ui-cli'
 import { RetroScannerPort } from '../../ports/RetroScannerPort.js'
 import { RetroReportModel } from '../retro/RetroReportModel.js'
 import { calculateDayEfficiency, parseTodoEfficiency } from '../retro/RetroEfficiency.js'
@@ -77,21 +76,23 @@ export class DailyRetroApp extends ModelAsApp {
 	 * @param {Array<object>} dirtyRepos
 	 * @returns {Array<object>}
 	 */
-	_computeEfficiency(timeline, dirtyRepos) {
+	async _computeEfficiency(timeline, dirtyRepos) {
 		const totalDirty = dirtyRepos.reduce((sum, d) => sum + (d.files?.length || 0), 0)
 		const today = getLogicalDay(new Date(), this.dayStartHour)
-		return timeline.map((entry) => {
+		const results = []
+		for (const entry of timeline) {
 			const [y, m, d] = entry.day.split('-')
 			const todoPath = `/Users/i/arch/diary/${y}/${m}/${d}/todo.md`
-			const todoText = this.$scanner.readText(todoPath)
+			const todoText = await this.$scanner.readText(todoPath)
 			const parsed = parseTodoEfficiency(todoText || '')
 			const dirtyFiles = entry.day === today ? totalDirty : 0
-			return {
+			results.push({
 				day: entry.day,
 				...parsed,
 				conversion: calculateDayEfficiency({ commits: entry.commits, dirtyFiles, releases: entry.releases }),
-			}
-		})
+			})
+		}
+		return results
 	}
 
 	/**
@@ -101,12 +102,20 @@ export class DailyRetroApp extends ModelAsApp {
 	async *run() {
 		const { t } = this._
 		if (this.help) {
-			const helpText = new CommandHelp({ name: 'retro', Body: DailyRetroApp }).generate()
-			yield show(helpText, 'info')
-			return yield result({ help: helpText })
+			const fields = Object.entries(DailyRetroApp)
+				.filter(([, v]) => v && typeof v === 'object' && 'help' in v)
+				.map(([k, v]) => `- \`--${k}\` (${v.type || 'any'}${v.default !== undefined ? `, default: ${JSON.stringify(v.default)}` : ''}) — ${v.help}`)
+			yield show(`# ${DailyRetroApp.UI.title}\n\n${fields.join('\n')}`, 'info')
+			return
 		}
 		const rawRoots = Array.isArray(this.roots) ? this.roots : String(this.roots || '').split(',').map((s) => s.trim()).filter(Boolean)
-		const activeRoots = this.sevenIos ? SEVEN_IOS_ROOTS.filter((d) => this.$scanner.exists(d)) : rawRoots
+		let activeRoots = rawRoots
+		if (this.sevenIos) {
+			activeRoots = []
+			for (const d of SEVEN_IOS_ROOTS) {
+				if (await this.$scanner.exists(d)) activeRoots.push(d)
+			}
+		}
 		const { sinceDate, allDays } = this._resolveWindow()
 		const sinceIso = sinceDate.toISOString()
 
@@ -118,7 +127,7 @@ export class DailyRetroApp extends ModelAsApp {
 		for (const rootDir of activeRoots) {
 			const rootLabel = rootDir.split('/').filter(Boolean).pop() || rootDir
 			yield progress(t(DailyRetroApp.UI.discovering, { root: rootDir }), 0, 100, 'retro')
-			const repos = this.$scanner.findGitRepos(rootDir, 5)
+			const repos = await this.$scanner.findGitRepos(rootDir, 5)
 			const total = Math.max(1, repos.length + 1)
 
 			for (let i = 0; i < repos.length; i++) {
@@ -143,15 +152,15 @@ export class DailyRetroApp extends ModelAsApp {
 			}
 
 			yield progress(t(DailyRetroApp.UI.scanningFiles, { root: rootDir }), total, total, 'retro')
-			for (const m of this.$scanner.collectModifiedFiles(rootDir, sinceDate.getTime(), { dayStartHour: this.dayStartHour, excludes: this.excludes })) {
+			for (const m of await this.$scanner.collectModifiedFiles(rootDir, sinceDate.getTime(), { dayStartHour: this.dayStartHour, excludes: this.excludes })) {
 				modifiedFiles.push({ ...m, path: `${rootLabel}/${m.path}` })
 			}
 		}
 
 		commits.sort((a, b) => b.date.getTime() - a.date.getTime())
 		const timeline = buildDailyTimeline(commits, allDays)
-		const npmReleases = this.npm ? this.$scanner.collectNpmReleases(Array.from(pkgDirs), '', sinceDate.getTime()) : []
-		const efficiency = this._computeEfficiency(timeline, dirtyRepos)
+		const npmReleases = this.npm ? await this.$scanner.collectNpmReleases(Array.from(pkgDirs), '', sinceDate.getTime()) : []
+		const efficiency = await this._computeEfficiency(timeline, dirtyRepos)
 
 		const report = new RetroReportModel({
 			hours: this.hours, days: this.days, dayStartHour: this.dayStartHour,
@@ -162,10 +171,11 @@ export class DailyRetroApp extends ModelAsApp {
 			const md = formatMarkdownReport(report)
 			await this.$db.saveDocument(this.save, md)
 			yield show(t(DailyRetroApp.UI.saved, { path: this.save }), 'info')
-		} else if (!this.json) {
-			yield show(formatMarkdownReport(report), 'info')
+			return
 		}
-
-		return yield result(report)
+		if (this.json) {
+			return yield result(report)
+		}
+		yield show(formatMarkdownReport(report), 'info')
 	}
 }

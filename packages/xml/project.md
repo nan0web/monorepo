@@ -1,5 +1,7 @@
 ---
-description: 'Довірений атом для двостороннього перетворення між nano-стилем JS-обʼєктів та XML — без DOM, без залежностей.'
+description: Мінімалістичний XML-кодер/декодер без DOM для перетворення між nano-обʼєктами та XML.
+category: core
+status: active
 tags: [xml, transformer, core, rss, atom, encode, decode]
 ---
 

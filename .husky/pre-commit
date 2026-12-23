@@ -8,6 +8,8 @@ if [ -z "$staged_files" ]; then
   exit 0
 fi
 
+node bin/release-guard.js --staged || exit 1
+
 filters=""
 has_root_changes=0
 

@@ -1,3 +1,10 @@
+---
+description: Ядро IAM/автентифікації та контролю доступу (користувачі, ролі, AuthPolicy) за принципом OLMUI.
+category: platform
+status: active
+tags: [platform, auth, iam, olmui]
+---
+
 # 🏗️ Проєкт: @nan0web/auth.app
 
 > **Призначення:** Універсальне ядро автентифікації та контролю доступу (Identity & Access Management) для Sovereign екосистеми NaN•Web. Реалізація принципу "One Logic — Many UI" для керування користувачами, ролями та правилами доступу.

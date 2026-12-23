@@ -1,3 +1,10 @@
+---
+description: Додаток-редактор графів нан•даних з OLMUI-адаптерами (CLI/Lit), локальним стейджингом та ModalStack.
+category: platform
+status: active
+tags: [platform, editor, olmui, graph]
+---
+
 # 🏗️ Проєкт: NaN•Web Editor (editor.app)
 
 > **Призначення:** Універсальний інструмент візуалізації та маніпуляції графами нан•даних з підтримкою рекурсивної вкладеності та архітектурою "Database-as-Truth".

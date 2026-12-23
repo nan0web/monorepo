@@ -20,7 +20,7 @@ const argv = process.argv
 })
 
 const db = new DBFS()
-const scanner = new NodeRetroScanner()
+const scanner = new NodeRetroScanner(db)
 
 bootstrapApp(DailyRetroApp, { db, scanner, argv }).catch((err) => {
 	console.error(err)

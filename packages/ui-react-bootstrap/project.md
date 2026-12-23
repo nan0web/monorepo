@@ -1,5 +1,6 @@
 ---
-description: "Бібліотека UI компонентів на базі React 19 та Bootstrap 5, що реалізує стандарт OLMUI."
+description: Бібліотека UI-компонентів на React 19 + Bootstrap 5 з OlmuiInspector та Interface Welding.
+category: ui
 tags: [ui, react, bootstrap, components, framework]
 locale: uk
 i18n:

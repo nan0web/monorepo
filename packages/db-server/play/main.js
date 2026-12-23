@@ -14,7 +14,7 @@ import { LogConsole } from '@nan0web/log'
 import DBServer from '../src/DBServer.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const defaultDataDir = path.resolve(__dirname, '../../../apps/3rdparty/industrialbank/bank/data')
+const defaultDataDir = path.resolve(__dirname, '../../../apps/3rdparty/example-bank/bank/data')
 
 const port = Number(process.argv[2]) || 3456
 const dataDir = process.argv[3] ? path.resolve(process.argv[3]) : defaultDataDir

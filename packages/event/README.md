@@ -11,19 +11,16 @@ where minimal code leads to maximum outcome while being kind to CPU and memory.
 ## Installation
 
 How to install with npm?
-
 ```bash
 npm install @nan0web/event
 ```
 
 How to install with pnpm?
-
 ```bash
 pnpm add @nan0web/event
 ```
 
 How to install with yarn?
-
 ```bash
 yarn add @nan0web/event
 ```
@@ -35,7 +32,6 @@ yarn add @nan0web/event
 Create an event bus instance and listen to custom events.
 
 How to create basic event bus and listen for messages?
-
 ```js
 import event from "@nan0web/event"
 const bus = event()
@@ -51,7 +47,6 @@ await bus.emit('message', { text: 'Hello world!' })
 Cancel further propagation with `preventDefault`.
 
 How to prevent default event handling in listener?
-
 ```js
 import event from "@nan0web/event"
 const bus = event()
@@ -71,7 +66,6 @@ Commands support a full execution pipeline including `before`, `success`, and `e
 Context is not passing to the next executtion inside the loop.
 
 How to use command with pipeline events?
-
 ```js
 import { createCommand } from "@nan0web/event/command"
 const countCommand = createCommand('count', async (ctx) => {
@@ -90,7 +84,6 @@ for (let i = 0; i < 2; i++) {
 Extend `Event` class to create your own custom event systems.
 
 How to extend Event class for custom event bus?
-
 ```js
 import Event from "@nan0web/event/oop"
 class TestEvent extends Event {
@@ -110,7 +103,6 @@ await instance.ping()
 `EventContext` provides a rich interface to represent event data.
 
 How to manipulate and clone event contexts?
-
 ```js
 import { EventContext } from "@nan0web/event"
 const ctx = EventContext.from({
@@ -170,11 +162,9 @@ Base class for encapsulating event behavior.
 
 /**
 @docs
-
 ## Playground
 
 How to run playground script?
-
 ```bash
 # Clone the repository and run the CLI playground
 git clone https://github.com/nan0web/event.git
@@ -196,5 +186,3 @@ How to contribute? - [check here](./CONTRIBUTING.md)
 ## License
 
 How to license ISC? - [check here](./LICENSE)
-
-

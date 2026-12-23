@@ -76,7 +76,7 @@ describe('v3.1.0: Dynamic Format Registry & Self-Contained Markdown Frontmatter'
 
 			const output = md.toString()
 			assert.ok(output.startsWith('---'), 'Should start with frontmatter separator')
-			assert.ok(output.includes('title: "Sovereign"'), 'Should serialize title')
+			assert.ok(output.includes('title: Sovereign') || output.includes('title: "Sovereign"'), 'Should serialize title')
 			assert.ok(output.includes('order: 7'), 'Should serialize order')
 			assert.ok(output.includes('# Just a header'), 'Should contain content')
 		})

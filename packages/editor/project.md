@@ -1,3 +1,10 @@
+---
+description: Чисте логічне ядро редактора (EditorModel, ModalStack, PersistenceManager) без UI-залежностей.
+category: ui
+status: active
+tags: [editor, ui, core, model]
+---
+
 # Универсальний Шаблон Проєкту (Universal Project Template): @nan0web/editor
 
 > **Призначення:** Цей шаблон описує сутність та архітектуру пакета `@nan0web/editor`, який виступає як "Чисте Логічне Ядро" для будь-яких редакторів у екосистемі `nan.web` (React, Lit, Terminal/CLI).

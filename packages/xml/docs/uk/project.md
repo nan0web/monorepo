@@ -105,7 +105,7 @@ npm run play
 
 - Імплементація `XMLTransformer.decode()` — зворотне перетворення XML → nan•об'єкт
 - RegExp-based парсер без зовнішніх залежностей
-- Підтримка RSS/Atom фідів (`eaukraine.eu` pipeline)
+- Підтримка RSS/Atom фідів (пайплайн парсингу новин)
 - Round-trip верифікація: `encode(data) → xml → decode(xml) → data₂` ≈ `data`
 - Документовано у `REQUESTS.md`
 

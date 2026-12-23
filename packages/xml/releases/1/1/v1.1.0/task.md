@@ -7,7 +7,7 @@
 
 ## Requester
 
-`eaukraine.eu` — News Parser Pipeline (RSS/Atom feed consumption)
+News Parser Pipeline (RSS/Atom feed consumption)
 
 ## Acceptance Criteria (Definition of Done)
 

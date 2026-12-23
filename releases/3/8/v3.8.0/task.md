@@ -1,7 +1,7 @@
 ---
 version: 3.8.0
 type: minor
-status: planned
+status: ready
 locale: uk
 models: ["TaskModel", "SwiftBarAdapter", "TrayCommand"]
 ---

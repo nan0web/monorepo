@@ -124,7 +124,7 @@ Alert.propTypes = {
 
 Play-файли є візуальними пісочницями. Вони демонструють різні сценарії використання компонента в ізольованому середовищі.
 
-Створіть файл пісочниці `apps/3rdparty/industrialbank/cards/src/ui/react-bootstrap/components/Alert.play.jsx` (або у відповідному `play` каталозі вашого додатку):
+Створіть файл пісочниці `apps/3rdparty/example-app/cards/src/ui/react-bootstrap/components/Alert.play.jsx` (або у відповідному `play` каталозі вашого додатку):
 
 ```jsx
 import React from 'react'
