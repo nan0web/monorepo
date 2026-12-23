@@ -56,7 +56,6 @@ How to install?
 Define protection rules using glob patterns with automatic public overrides.
 
 How to check if a path is protected?
-
 ```js
 import { AuthPolicy } from '@nan0web/auth.app'
 const policy = new AuthPolicy({
@@ -68,7 +67,6 @@ const policy = new AuthPolicy({
 Formalize system behavior using the AuthConfig model.
 
 How to configure the auth system?
-
 ```js
 import { AuthConfig } from '@nan0web/auth.app'
 const config = new AuthConfig({
@@ -81,7 +79,6 @@ console.info(config.passwordMinLength)
 Extend the base `UserAccount` to add specific fields for your application (e.g., coins, roles).
 
 How to extend UserAccount for your app?
-
 ```js
 import { UserAccount } from '@nan0web/auth.app'
 class SunAccount extends UserAccount {
@@ -115,7 +112,6 @@ sequenceDiagram
 ```
 
 How to run the signup flow?
-
 ```js
 import { AuthApp, AuthConfig } from '@nan0web/auth.app'
 const config = new AuthConfig({ 'default-community-coins': 500 })
@@ -150,7 +146,6 @@ for await (const output of signupFlow) {
 In this mode, the user confirms their email, but the account remains unapproved until an administrator takes action.
 
 How to use email+admin strategy?
-
 ```js
 const config = new AuthConfig({ 'verification-flow': 'email+admin' })
 const app = new AuthApp(config, {
@@ -182,5 +177,3 @@ for await (const output of confirmFlow) {
 * **AuthConfig**: system environment settings.
 
 API completeness check
-
-
