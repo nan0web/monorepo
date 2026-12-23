@@ -132,10 +132,6 @@ describe('Release v0.1.1 — Git/SSH Error Handling (@nan0web/communication.app)
 			await db.connect()
 
 			const msgUri = 'chat/2026/12/03/212100000-friend.md'
-			await db.saveDocument(
-				msgUri,
-				['---', 'author: friend', 'timestamp: 2026-12-03T21:21:00.000Z', '---', '', 'Back online!'].join('\n'),
-			)
 
 			let calls = 0
 			const git = new GitTransport({
@@ -150,7 +146,13 @@ describe('Release v0.1.1 — Git/SSH Error Handling (@nan0web/communication.app)
 						}
 						return ''
 					}
-					if (args[0] === 'diff') return msgUri
+					if (args[0] === 'diff') {
+						await db.saveDocument(
+							msgUri,
+							['---', 'author: friend', 'timestamp: 2026-12-03T21:21:00.000Z', '---', '', 'Back online!'].join('\n'),
+						)
+						return msgUri
+					}
 					return ''
 				},
 			})

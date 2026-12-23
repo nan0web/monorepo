@@ -1,4 +1,29 @@
 /**
+ * Classifies raw git CLI errors into structured GitTransportError instances.
+ * @param {any} err
+ * @param {string} command
+ * @returns {GitTransportError}
+ */
+export function classifyGitError(err: any, command?: string): GitTransportError;
+/**
+ * Structured Git transport error with actionable hint.
+ */
+export class GitTransportError extends Error {
+    /**
+     * @param {string} message
+     * @param {{ code: string, hint: string, command: string, cause?: unknown }} meta
+     */
+    constructor(message: string, meta: {
+        code: string;
+        hint: string;
+        command: string;
+        cause?: unknown;
+    });
+    /** @type {string} */ code: string;
+    /** @type {string} */ hint: string;
+    /** @type {string} */ command: string;
+}
+/**
  * Git CLI transport port for conflict-free message synchronization.
  */
 export class GitTransport {

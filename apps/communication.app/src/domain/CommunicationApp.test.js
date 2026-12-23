@@ -61,14 +61,13 @@ describe('CommunicationApp — Git Sync & Watch (In-Memory)', () => {
 		await db.connect()
 
 		const msgUri = 'chat/2026/12/03/120200000-friend.md'
-		await db.saveDocument(
-			msgUri,
-			['---', 'author: friend', 'timestamp: 2026-12-03T12:02:00.000Z', '---', '', 'Hi from Windows!'].join('\n'),
-		)
-
 		const notifications = []
 		const git = {
 			async fetchAndPullRebase() {
+				await db.saveDocument(
+					msgUri,
+					['---', 'author: friend', 'timestamp: 2026-12-03T12:02:00.000Z', '---', '', 'Hi from Windows!'].join('\n'),
+				)
 				return [msgUri]
 			},
 		}
@@ -180,5 +179,82 @@ describe('CommunicationApp — Git Sync & Watch (In-Memory)', () => {
 		const shown = intents.filter((i) => i?.type === 'show').map((i) => i.message)
 		assert.ok(shown.some((m) => m.includes('  → [10:15] yaro: Initial local message')), `Expected own message prefix in ${JSON.stringify(shown)}`)
 		assert.equal(notified.length, 0)
+	})
+
+	it('WatchCommand & ChatRepoModel.listDay handle ENOENT when today directory does not exist yet', async () => {
+		const db = new DB()
+		await db.connect()
+		const origListDir = db.listDir.bind(db)
+		db.listDir = async (uri, ...args) => {
+			try {
+				const entries = await origListDir(uri, ...args)
+				if (entries.length === 0) {
+					const err = new Error(`ENOENT: no such file or directory, scandir '${uri}'`)
+					err.code = 'ENOENT'
+					throw err
+				}
+				return entries
+			} catch (err) {
+				throw err
+			}
+		}
+
+		const chat = new ChatRepoModel({ repo: '.' }, { db })
+		const emptyDay = await chat.listDay('2026-12-05')
+		assert.deepEqual(emptyDay, [])
+
+		const git = {
+			async fetchAndPullRebase() {
+				return []
+			},
+		}
+		const cmd = new WatchCommand({ repo: '.', once: true }, { db, git })
+		const res = await collect(cmd.run())
+		assert.equal(res.data.ok, true)
+		assert.deepEqual(res.data.received, [])
+	})
+
+	it('WatchCommand shows recent messages from previous days when today is empty', async () => {
+		const db = new DB()
+		await db.connect()
+
+		const chat = new ChatRepoModel({ repo: '.' }, { db })
+		const now = new Date()
+		const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+		const twoDaysAgo = new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+
+		await chat.sendMessage({
+			author: 'friend',
+			text: 'Older message',
+			timestamp: `${twoDaysAgo}T09:00:00.000Z`,
+			skipIndex: true,
+		})
+		await chat.sendMessage({
+			author: 'yaro',
+			text: 'Yesterday message',
+			timestamp: `${yesterday}T18:30:00.000Z`,
+			skipIndex: true,
+		})
+
+		const git = {
+			async fetchAndPullRebase() {
+				return []
+			},
+		}
+		const cmd = new WatchCommand({ repo: '.', once: true, limit: 5, author: 'yaro', color: false }, { db, git })
+		const intents = []
+		const gen = cmd.run()
+		let step = await gen.next()
+		while (!step.done) {
+			intents.push(step.value)
+			step = await gen.next()
+		}
+
+		const shown = intents.filter((i) => i?.type === 'show').map((i) => i.message)
+		const olderIdx = shown.findIndex((m) => m.includes('Older message'))
+		const yesterdayIdx = shown.findIndex((m) => m.includes('Yesterday message'))
+		assert.ok(olderIdx !== -1, `Expected older message in ${JSON.stringify(shown)}`)
+		assert.ok(yesterdayIdx !== -1, `Expected yesterday message in ${JSON.stringify(shown)}`)
+		assert.ok(olderIdx < yesterdayIdx, 'Expected chronological order (older before yesterday)')
 	})
 })

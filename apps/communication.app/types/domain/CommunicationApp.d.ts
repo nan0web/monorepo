@@ -15,6 +15,10 @@ export class InitCommand extends ModelAsApp {
         help: string;
         default: string;
     };
+    static circles: {
+        help: string;
+        default: string;
+    };
     static bootstrap: {
         help: string;
         default: boolean;
@@ -33,7 +37,8 @@ export class InitCommand extends ModelAsApp {
      */
     constructor(data?: Partial<InitCommand>, options?: Partial<import("@nan0web/ui").ModelAsAppOptions>);
     /** @type {string} Contact soulId */ author: string;
-    /** @type {string} 7iOS circle */ circle: string;
+    /** @type {string} Target we/ circle */ circle: string;
+    /** @type {string} Custom comma-separated we/ circles */ circles: string;
     /** @type {boolean} Bootstrap Day 1 tree */ bootstrap: boolean;
     /** @type {string} Tour template directory */ tourDir: string;
     /** @type {boolean} Dry run mode */ dryRun: boolean;
@@ -195,7 +200,11 @@ export class WatchCommand extends ModelAsApp {
     static alias: string;
     static UI: {
         watching: string;
+        fetching: string;
+        waiting: string;
+        upToDate: string;
         received: string;
+        syncWarning: string;
     };
     static repo: {
         help: string;
@@ -210,6 +219,22 @@ export class WatchCommand extends ModelAsApp {
         default: number;
     };
     static once: {
+        help: string;
+        default: boolean;
+    };
+    static maxTicks: {
+        help: string;
+        default: number;
+    };
+    static limit: {
+        help: string;
+        default: number;
+    };
+    static author: {
+        help: string;
+        default: string;
+    };
+    static color: {
         help: string;
         default: boolean;
     };
@@ -234,6 +259,10 @@ export class WatchCommand extends ModelAsApp {
     /** @type {string} Chat ID for prefix sharding */ chatId: string;
     /** @type {number} Polling interval in seconds */ interval: number;
     /** @type {boolean} Run a single poll tick and exit */ once: boolean;
+    /** @type {number} Maximum polling ticks */ maxTicks: number;
+    /** @type {number} Initial history messages count */ limit: number;
+    /** @type {string} Current user author name */ author: string;
+    /** @type {boolean} Colorize author names in terminal */ color: boolean;
     /** @type {any} Optional Git transport port */ $git: any;
     /** @type {any} Optional Notifier port */ $notify: any;
     /**
@@ -241,6 +270,7 @@ export class WatchCommand extends ModelAsApp {
      * @returns {AsyncGenerator<import('@nan0web/ui').Intent, any, any>}
      */
     run(): AsyncGenerator<import("@nan0web/ui").Intent, any, any>;
+    #private;
 }
 /**
  * Main polymorphic OLMUI application controller for @nan0web/communication.app.
@@ -252,7 +282,7 @@ export class CommunicationApp extends ModelAsApp {
     };
     static command: {
         help: string;
-        options: (typeof InitCommand | typeof SendCommand | typeof ViewCommand | typeof CrystallizeCommand | typeof SyncCommand | typeof WatchCommand)[];
+        options: (typeof CirclesCommand | typeof InitCommand | typeof SendCommand | typeof ViewCommand | typeof CrystallizeCommand | typeof SyncCommand | typeof WatchCommand)[];
         positional: boolean;
         default: typeof ViewCommand;
     };
@@ -269,3 +299,4 @@ export class CommunicationApp extends ModelAsApp {
     run(): AsyncGenerator<import("@nan0web/ui").Intent, any, any>;
 }
 import { ModelAsApp } from '@nan0web/ui';
+import { CirclesCommand } from './CirclesCommand.js';

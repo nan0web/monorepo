@@ -61,6 +61,18 @@ export class ChatRepoModel extends ModelAsApp {
         timestamp: string;
         text: string;
     }>>;
+    /**
+     * Lists up to `limit` most recent messages across all days in chronological order.
+     * @param {number} [limit=10]
+     * @returns {Promise<Array<{ uri: string, filename: string, author: string, timestamp: string, text: string }>>}
+     */
+    listRecent(limit?: number): Promise<Array<{
+        uri: string;
+        filename: string;
+        author: string;
+        timestamp: string;
+        text: string;
+    }>>;
     #private;
 }
 import { ModelAsApp } from '@nan0web/ui';

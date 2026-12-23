@@ -93,14 +93,18 @@ export class WorkflowSync extends Model {
 	}
 
 	/**
-	 * Fetches a single locale directory from GitHub Contents API.
+	 * Fetches a single locale directory (recursively) from GitHub Contents API.
 	 * @param {RepoRef} repo
 	 * @param {string} locale
 	 * @param {string} cacheBaseUri
+	 * @param {string} [relPrefix]
 	 * @returns {Promise<WorkflowFile[]>}
 	 */
-	async fetchLocaleDir(repo, locale, cacheBaseUri) {
-		const apiUrl = `https://api.github.com/repos/${repo.owner}/${repo.repo}/contents/docs/${locale}/workflows?ref=${repo.branch}`
+	async fetchLocaleDir(repo, locale, cacheBaseUri, relPrefix = '') {
+		const apiPath = relPrefix
+			? `docs/${locale}/workflows/${relPrefix}`
+			: `docs/${locale}/workflows`
+		const apiUrl = `https://api.github.com/repos/${repo.owner}/${repo.repo}/contents/${apiPath}?ref=${repo.branch}`
 		const res = await this.$fetch(apiUrl).catch(() => null)
 		if (!res || !res.ok) return []
 
@@ -109,14 +113,20 @@ export class WorkflowSync extends Model {
 
 		/** @type {WorkflowFile[]} */
 		const fetched = []
+		const dir = `${cacheBaseUri}/workflows/${locale}`
 		for (const item of items) {
+			if (item?.type === 'dir' && item.name) {
+				const nextPrefix = relPrefix ? `${relPrefix}/${item.name}` : item.name
+				fetched.push(...(await this.fetchLocaleDir(repo, locale, cacheBaseUri, nextPrefix)))
+				continue
+			}
 			if (item?.type !== 'file' || !item.name?.endsWith('.md') || !item.download_url) continue
 			const fileRes = await this.$fetch(item.download_url).catch(() => null)
 			if (!fileRes || !fileRes.ok) continue
 			const content = await fileRes.text()
-			const dir = `${cacheBaseUri}/workflows/${locale}`
-			await this.$db.saveDocument(`${dir}/${item.name}`, content)
-			fetched.push({ name: item.name, content, locale, source: dir })
+			const relName = relPrefix ? `${relPrefix}/${item.name}` : item.name
+			await this.$db.saveDocument(`${dir}/${relName}`, content)
+			fetched.push({ name: relName, content, locale, source: dir })
 		}
 		return fetched
 	}
@@ -148,20 +158,28 @@ export class WorkflowSync extends Model {
 	}
 
 	/**
-	 * Reads markdown files from a virtual directory into map without overwriting higher-priority entries.
+	 * Reads markdown files recursively from a virtual directory without overwriting higher-priority entries.
 	 * @param {string} dir
 	 * @param {string} locale
 	 * @param {Map<string, WorkflowFile>} target
+	 * @param {string} [relPrefix]
 	 * @returns {Promise<void>}
 	 */
-	async readDirIntoMap(dir, locale, target) {
-		const entries = await this.$db.listDir(dir).catch(() => [])
+	async readDirIntoMap(dir, locale, target, relPrefix = '') {
+		const currentDir = relPrefix ? `${dir}/${relPrefix}` : dir
+		const entries = await this.$db.listDir(currentDir).catch(() => [])
 		for (const entry of entries) {
 			const name = typeof entry === 'string' ? entry : entry.name
-			if (!name || !name.endsWith('.md') || target.has(name)) continue
-			const content = await this.$db.loadDocument(`${dir}/${name}`).catch(() => null)
+			if (!name) continue
+			const relName = relPrefix ? `${relPrefix}/${name}` : name
+			if (typeof entry === 'object' && entry.isDirectory) {
+				await this.readDirIntoMap(dir, locale, target, relName)
+				continue
+			}
+			if (!name.endsWith('.md') || target.has(relName)) continue
+			const content = await this.$db.loadDocument(`${dir}/${relName}`).catch(() => null)
 			if (typeof content === 'string') {
-				target.set(name, { name, content, locale, source: dir })
+				target.set(relName, { name: relName, content, locale, source: dir })
 			}
 		}
 	}

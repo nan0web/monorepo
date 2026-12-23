@@ -353,13 +353,11 @@ export class WatchCommand extends ModelAsApp {
 	 * @param {Set<string>} seen
 	 */
 	async *#showInitialHistory(chat, seen) {
-		const today = new Date().toISOString().slice(0, 10)
-		const messages = await chat.listDay(today)
-		for (const msg of messages) {
+		const maxHistory = Math.max(0, Number(this.limit ?? 10))
+		const slice = maxHistory > 0 ? await chat.listRecent(maxHistory) : []
+		for (const msg of slice) {
 			seen.add(msg.uri)
 		}
-		const maxHistory = Math.max(0, Number(this.limit ?? 10))
-		const slice = maxHistory > 0 ? messages.slice(-maxHistory) : []
 		for (const msg of slice) {
 			const { line, level } = this.#formatMessageLine({
 				time: this.#formatTime(msg.timestamp),

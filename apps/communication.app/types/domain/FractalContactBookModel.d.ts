@@ -1,18 +1,19 @@
-/** @type {readonly string[]} */
-export const CANONICAL_CIRCLES: readonly string[];
 /**
  * Fractal contact book for 7iOS we/ circles and Triad project governance.
  */
 export class FractalContactBookModel extends ModelAsApp {
+    static CIRCLES_URI: string;
     static UI: {
         errorNoDb: string;
         errorInvalidCircle: string;
+        errorEmptyCircles: string;
+        errorCircleNotFound: string;
         errorInvalidSoulId: string;
         errorTriadRule: string;
     };
     static circles: {
         help: string;
-        default: readonly string[];
+        default: string[];
     };
     /**
      * @param {Partial<FractalContactBookModel>} [data]
@@ -21,10 +22,34 @@ export class FractalContactBookModel extends ModelAsApp {
     constructor(data?: Partial<FractalContactBookModel>, options?: Partial<import("@nan0web/types").ModelOptions>);
     /** @type {string[]} Allowed we/ circles */ circles: string[];
     /**
-     * Resolves active we/ circles from root index document or model options.
+     * Resolves active we/ circles from $db config (we/circles or index) or model options.
      * @returns {Promise<string[]>}
      */
     resolveCircles(): Promise<string[]>;
+    /**
+     * Persists the configured list of we/ circles into $db.
+     * @param {string[] | string} circles
+     * @returns {Promise<string[]>}
+     */
+    setCircles(circles: string[] | string): Promise<string[]>;
+    /**
+     * Adds a new circle to the data-driven we/ configuration in $db.
+     * @param {string} circle
+     * @returns {Promise<{ circle: string, circles: string[] }>}
+     */
+    addCircle(circle: string): Promise<{
+        circle: string;
+        circles: string[];
+    }>;
+    /**
+     * Removes an existing circle from the data-driven we/ configuration in $db.
+     * @param {string} circle
+     * @returns {Promise<{ circle: string, circles: string[] }>}
+     */
+    removeCircle(circle: string): Promise<{
+        circle: string;
+        circles: string[];
+    }>;
     /**
      * Registers a contact in one of configured we/ circles.
      * @param {{ soulId: string, circle: string, name: string, devices?: string[], dryRun?: boolean }} input

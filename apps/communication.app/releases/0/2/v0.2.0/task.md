@@ -34,3 +34,13 @@ target_files:
   - `media`: стиснення `WebP` (рівні `60/75/90/100`), `Opus`, CAS `sha256` вказівники;
   - `volumes`: монтування зовнішніх дисків (R2/S3 або локальний SSD) зі статусом `ONLINE/OFFLINE`.
 - **Контракт:** Невалідні рівні якості або невідомі формати відхиляються схемою моделі.
+
+## Target Files
+- `src/domain/FractalContactBookModel.js`
+- `src/domain/ChatSearchModel.js`
+- `src/domain/MediaPolicyModel.js`
+- `src/domain/ChatRepoModel.js`
+- `src/domain/CommunicationApp.js`
+- `src/domain/CommunicationApp.test.js`
+- `releases/0/2/v0.2.0/task.spec.js`
+- `releases/0/2/v0.2.0/user.md`

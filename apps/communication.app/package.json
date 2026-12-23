@@ -1,6 +1,6 @@
 {
   "name": "@nan0web/communication.app",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "description": "Sovereign Git-based messenger and co-creation space (7iOS.CoCreation)",
   "type": "module",
   "main": "src/index.js",
@@ -14,7 +14,7 @@
     "build": "tsc",
     "test": "node --test \"src/**/*.{test,story}.js\"",
     "test:stories": "node --test \"src/**/*.story.js\"",
-    "release:spec": "node --test \"releases/0/1/v0.1.0/task.spec.js\"",
+    "release:spec": "node --test \"releases/0/1/v0.1.1/task.spec.js\"",
     "release:validate": "nan0inspect release --non-interactive",
     "inspect": "nan0inspect domain --non-interactive",
     "knip": "knip --production",

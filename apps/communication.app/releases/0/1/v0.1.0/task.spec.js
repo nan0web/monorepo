@@ -316,9 +316,4 @@ describe('Release v0.1.0 — Core Domain (@nan0web/communication.app)', () => {
 			assert.equal(viewResult.messages[0].author, 'soul:yaro')
 		})
 	})
-
-	describe('Наступні кроки v0.1.0 (Backlog релізу)', () => {
-		it.todo('Задача 3.2b: Локальний інвертований індекс пошуку (< 5 мс) у ChatSearchModel')
-		it.todo('Задача 4: Валідація стилів, WebP/Opus та Volumes у MediaPolicyModel')
-	})
 })

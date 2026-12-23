@@ -127,7 +127,14 @@ export class ChatRepoModel extends ModelAsApp {
 	async listDay(dateStr) {
 		const [year, month, day] = String(dateStr || '').split('-')
 		const dayDir = this.$db.normalize(this.repo, 'chat', year, month, day)
-		const entries = await this.$db.listDir(dayDir)
+		/** @type {Array<{ name: string, isFile: boolean }>} */
+		let entries = []
+		try {
+			entries = await this.$db.listDir(dayDir)
+		} catch (/** @type {any} */ err) {
+			if (err?.code !== 'ENOENT') throw err
+			return []
+		}
 		const files = entries
 			.filter((e) => e.isFile && e.name.endsWith('.md') && e.name !== 'README.md')
 			.sort((a, b) => a.name.localeCompare(b.name))
@@ -140,6 +147,76 @@ export class ChatRepoModel extends ModelAsApp {
 			messages.push({ uri, filename: entry.name, ...parsed })
 		}
 		return messages
+	}
+
+	/**
+	 * Lists up to `limit` most recent messages across all days in chronological order.
+	 * @param {number} [limit=10]
+	 * @returns {Promise<Array<{ uri: string, filename: string, author: string, timestamp: string, text: string }>>}
+	 */
+	async listRecent(limit = 10) {
+		const max = Math.max(0, Number(limit || 0))
+		if (max === 0) return []
+		const chatRoot = this.$db.normalize(this.repo, 'chat')
+		const years = await this.#listSubDirsDesc(chatRoot, /^\d{4}$/)
+		if (years.length === 0) {
+			return this.#listRecentDaysFallback(max, 7)
+		}
+		const collected = []
+		for (const year of years) {
+			const months = await this.#listSubDirsDesc(this.$db.normalize(chatRoot, year), /^\d{2}$/)
+			for (const month of months) {
+				const days = await this.#listSubDirsDesc(this.$db.normalize(chatRoot, year, month), /^\d{2}$/)
+				for (const day of days) {
+					const dayMessages = await this.listDay(`${year}-${month}-${day}`)
+					collected.unshift(...dayMessages)
+					if (collected.length >= max) {
+						return collected.slice(-max)
+					}
+				}
+			}
+		}
+		return collected
+	}
+
+	/**
+	 * Lists matching subdirectory names in descending order, returning [] on ENOENT.
+	 * @param {string} uri
+	 * @param {RegExp} pattern
+	 * @returns {Promise<string[]>}
+	 */
+	async #listSubDirsDesc(uri, pattern) {
+		try {
+			const entries = await this.$db.listDir(uri)
+			return entries
+				.filter((e) => e.isDirectory)
+				.map((e) => e.name.replace(/\/$/, ''))
+				.filter((name) => pattern.test(name))
+				.sort((a, b) => b.localeCompare(a))
+		} catch (/** @type {any} */ err) {
+			if (err?.code !== 'ENOENT') throw err
+			return []
+		}
+	}
+
+	/**
+	 * Fallback for in-memory DBs where intermediate directory listings may be empty.
+	 * @param {number} max
+	 * @param {number} lookbackDays
+	 * @returns {Promise<Array<{ uri: string, filename: string, author: string, timestamp: string, text: string }>>}
+	 */
+	async #listRecentDaysFallback(max, lookbackDays) {
+		const collected = []
+		const now = Date.now()
+		for (let i = 0; i < lookbackDays; i += 1) {
+			const dateStr = new Date(now - i * 86400000).toISOString().slice(0, 10)
+			const dayMessages = await this.listDay(dateStr)
+			collected.unshift(...dayMessages)
+			if (collected.length >= max) {
+				return collected.slice(-max)
+			}
+		}
+		return collected
 	}
 
 	/**
