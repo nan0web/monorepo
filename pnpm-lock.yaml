@@ -721,6 +721,8 @@ importers:
         specifier: 5.9.3
         version: 5.9.3
 
+  apps/todo.app: {}
+
   packages/ai:
     dependencies:
       '@nan0web/cnai':
@@ -2321,6 +2323,9 @@ importers:
       '@nan0web/log':
         specifier: workspace:*
         version: link:../log
+      '@nan0web/transformer':
+        specifier: workspace:*
+        version: link:../transformer
     devDependencies:
       '@nan0web/db':
         specifier: workspace:*

@@ -25,7 +25,11 @@ intent: "Протокол платформи NaN•Web: Model-as-Schema, $db, OL
    3) **Типи:** `.d.ts` файли.
    4) **Код (останній крок):** `src/**/*.js`.
 5. **Snippets & Recipe Gate (Заборона Legacy Mimicry):** Перед створенням моделі, команди, тесту чи конфігу виклич MCP `get_snippet` (або `pnpm run snippet <kind>`, якщо MCP недоступний) для отримання канонічного шаблону $\le 40$ рядків (`model`, `app`, `app-options`, `story`, `spec`, `ui-component`, `adapter`, `config`). Для складних сценаріїв читай [`docs/uk/recipes/`](./docs/uk/recipes/). Брати приклад із сусідніх файлів у `apps/*` чи `packages/*` дозволено **лише** якщо немає відповідного сніпета чи рецепту.
-6. **Ready-to-Code Gate (Знайомство перед Кодом та Spec-Audit):** Перед написанням першого рядка коду агент проходить фазу знайомства (каскад `AGENTS.md` → релевантні рецепти `docs/uk/recipes/` → цільовий код і тести). Якщо задача стосується UI, CLI чи локалізації — обов'язково прочитай `docs/uk/workflows/i18n-standards.md`, `i18n-builder.md` та `data-architecture.md`. Будь-який список `targetFiles` із беклогу/ТЗ перевіряється на відповідність цим стандартам *до* старту кодування (при конфлікті — виправляється у плані). Після цього агент декларує Архітектору `targetFiles` та архітектурні рішення зі словами **«Я готовий писати код»**, і лише потім переходить до імплементації.
+6. **Ready-to-Code Gate (Декомпозиція, Знайомство перед Кодом та Spec-Audit):** Перед написанням першого рядка коду агент:
+   - розбиває запит на **$\le 7$ кроків** за категоріями таблиці **Лінивий Індекс Воркфлоу** (`Ядро та Контекст`, `Релізи та Задачі`, `Моделі та Дані`, `UI/CLI та OLMUI`, `Тести, TDD та Галереї`, `Інспекція (nan0inspect)`, `i18n та Документація`);
+   - для кожного кроку звіряється з цією ж таблицею і фізично читає релевантні інструкції **до першого рядка коду** (для UI/CLI та локалізації — обов'язково `docs/uk/workflows/i18n-standards.md`, `i18n-builder.md` та `data-architecture.md`);
+   - проходить фазу знайомства (каскад `AGENTS.md` → релевантні рецепти `docs/uk/recipes/` → цільовий код і тести) та перевіряє список `targetFiles` із беклогу/ТЗ на відповідність стандартам (при конфлікті — виправляє у плані);
+   - декларує Архітектору план кроків із прив'язкою до воркфлоу, `targetFiles` та архітектурні рішення зі словами **«Я готовий писати код»**, і лише потім переходить до імплементації.
 7. **AI-Friendly Код (512-Token Budget):** Функції та методи (разом із лаконічним JSDoc) не повинні перевищувати **35–40 рядків** (~1200–1400 символів), щоб гарантовано поміщатися у 512-токенне вікно ембедінг-моделей без обрізання (деталі в [`code-style.md`](./docs/uk/workflows/code-style.md)).
 
 8. **Strict Contracts (Жорсткі Контракти):** Кожен об'єкт, що передається між публічними функціями (особливо методами моделей), описується як `Model-as-Schema`, `ModelAsApp` або `@typedef`/`.d.ts`. Анонімні `Object`/`any`/літерали в публічних сигнатурах заборонені (деталі: [`strict-contracts.md`](./docs/uk/workflows/strict-contracts.md)).
@@ -58,9 +62,9 @@ intent: "Протокол платформи NaN•Web: Model-as-Schema, $db, OL
 | :--- | :--- |
 | **1. Ядро та Контекст** | `cocodev-orchestrator.md` (**«Запускай оркестратор»**), `architechnomag.md`, `cocodev.md`, `cnai-context.md`, `llm-measure-protocol.md`, `mcp-knowledge-base.md` |
 | **2. Релізи та Задачі** | `release.md`, `release-pipeline.md`, `seed-analysis.md`, `task-pool.md`, `npm-release.md`, `commit.md` |
-| **3. Моделі та Дані** | `model-as-app.md`, `model-schema.md`, `model-as-app-cli.md`, `data-architecture.md`, `code-style.md` |
-| **4. OLMUI та Інтерфейси** | `app-pipeline.md` (`01`..`09`), `olm-ui-architecture-core.md`, `ui-cli-standards.md`, `payload-cms-models.md` |
-| **5. TDD та Галереї** | `olmui-scenario-test.md`, `fix.md`, `test-fast.md`, `sandbox-verify.md`, `snapshot.md` |
+| **3. Моделі та Дані** | `model-as-app.md`, `model-schema.md`, `data-architecture.md`, `code-style.md` |
+| **4. UI/CLI та OLMUI** | `app-pipeline.md` (`01`..`09`), `olm-ui-architecture-core.md`, `ui-cli-standards.md`, `model-as-app-cli.md`, `payload-cms-models.md` |
+| **5. Тести, TDD та Галереї** | `olmui-scenario-test.md`, `fix.md`, `test-fast.md`, `sandbox-verify.md`, `snapshot.md` |
 | **6. Інспекція (`nan0inspect`)** | `self-audit-protocol.md`, `check.md`, `package-hygiene.md`, `inspect-models.md`, `inspect-anti-pattern.md` |
 | **7. i18n та Документація** | `i18n-standards.md`, `i18n-builder.md`, `provendocs.md`, `project.md` |
 
