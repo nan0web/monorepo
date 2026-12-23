@@ -1,0 +1,71 @@
+{
+  "name": "@nan0web/calendar",
+  "version": "1.0.0",
+  "description": "Pure Gregorian, 13-Month Solar Calendar, and Maya (Tzolkin/Haab/Long Count) date conversion models and OLMUI app.",
+  "type": "module",
+  "main": "src/index.js",
+  "types": "types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "import": "./src/index.js"
+    },
+    "./src": {
+      "types": "./types/index.d.ts",
+      "import": "./src/index.js"
+    },
+    "./src/*": {
+      "types": "./types/*.d.ts",
+      "import": "./src/*.js"
+    }
+  },
+  "files": [
+    "src/**/*.js",
+    "types/**/*.d.ts",
+    "README.md",
+    "!src/**/*.test.js",
+    "!src/**/*.story.js",
+    "!src/README.md.js"
+  ],
+  "scripts": {
+    "prebuild": "rm -rf types/",
+    "build": "tsc",
+    "clean": "rm -rf .cache/ && rm -rf dist/",
+    "audit": "pnpm audit --prod || true",
+    "inspect": "nan0inspect domain .",
+    "knip": "knip --production",
+    "lint": "prettier --check \"src/**/*.js\"",
+    "lint:fix": "prettier --write \"src/**/*.js\"",
+    "release:spec": "node --test \"releases/**/*.spec.js\"",
+    "test": "node --test \"src/**/*.test.js\" \"src/**/*.story.js\"",
+    "test:release": "node --test \"src/test/releases/**/*.test.js\"",
+    "test:all": "npm run test && npm run build && npm run knip && npm run audit"
+  },
+  "keywords": [
+    "nan0",
+    "calendar",
+    "jdn",
+    "maya",
+    "tzolkin",
+    "haab",
+    "13-month",
+    "olmui"
+  ],
+  "author": "ЯRаСлав YaRaSLove <support@yaro.page>",
+  "license": "ISC",
+  "packageManager": "pnpm@10.11.0",
+  "dependencies": {
+    "@nan0web/i18n": "workspace:*",
+    "@nan0web/types": "workspace:*",
+    "@nan0web/ui": "workspace:*"
+  },
+  "devDependencies": {
+    "@nan0web/db": "workspace:*",
+    "@nan0web/release": "workspace:*",
+    "@nan0web/test": "workspace:*",
+    "@nan0web/ui-cli": "workspace:*",
+    "knip": "^5.88.1",
+    "prettier": "^3.8.1",
+    "typescript": "5.9.3"
+  }
+}

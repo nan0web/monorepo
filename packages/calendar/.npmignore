@@ -1,0 +1,21 @@
+# Tests
+src/**/*.test.js
+src/**/*.story.js
+src/test/
+types/test/
+
+# ProvenDoc generator
+src/README.md.js
+
+# Dev files
+play/
+releases/
+docs/
+knip.json
+tsconfig.json
+.editorconfig
+.prettierrc
+
+# Generated
+dist/
+.cache/

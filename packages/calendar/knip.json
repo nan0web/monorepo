@@ -1,0 +1,24 @@
+{
+	"$schema": "https://unpkg.com/knip@5/schema.json",
+	"entry": ["src/index.js!"],
+	"project": ["src/**/*.js!"],
+	"ignore": [
+		"play/**",
+		"releases/**",
+		"types/**",
+		"src/README.md.js",
+		"src/**/*.test.js",
+		"src/**/*.story.js"
+	],
+	"ignoreDependencies": [
+		"@nan0web/db",
+		"@nan0web/i18n",
+		"@nan0web/release",
+		"@nan0web/test",
+		"@nan0web/types",
+		"@nan0web/ui",
+		"@nan0web/ui-cli",
+		"prettier",
+		"typescript"
+	]
+}
