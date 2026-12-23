@@ -9,11 +9,10 @@ declare function TreeView({ data, onSelect, loader, mode }: {
 }): import("react/jsx-runtime").JSX.Element;
 declare namespace TreeView {
     namespace propTypes {
-        let data: PropTypes.Requireable<any[]>;
-        let onSelect: PropTypes.Requireable<(...args: any[]) => any>;
-        let loader: PropTypes.Requireable<(...args: any[]) => any>;
-        let mode: PropTypes.Requireable<string>;
+        let data: any;
+        let onSelect: any;
+        let loader: any;
+        let mode: any;
     }
 }
 export default TreeView;
-import PropTypes from 'prop-types';

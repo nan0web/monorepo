@@ -14,9 +14,8 @@ declare function Card({ title, subtitle, icon, header, footer, children, variant
 }): import("react/jsx-runtime").JSX.Element;
 declare namespace Card {
     namespace propTypes {
-        let children: PropTypes.Validator<NonNullable<PropTypes.ReactNodeLike>>;
-        let style: PropTypes.Requireable<object>;
+        let children: any;
+        let style: any;
     }
 }
 export default Card;
-import PropTypes from 'prop-types';

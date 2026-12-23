@@ -15,13 +15,12 @@ declare function Button({ variant, size, outline, disabled, isLoading, icon, ico
 }): import("react/jsx-runtime").JSX.Element;
 declare namespace Button {
     namespace propTypes {
-        let variant: PropTypes.Requireable<string>;
-        let size: PropTypes.Requireable<string>;
-        let outline: PropTypes.Requireable<boolean>;
-        let disabled: PropTypes.Requireable<boolean>;
-        let children: PropTypes.Requireable<PropTypes.ReactNodeLike>;
-        let style: PropTypes.Requireable<object>;
+        let variant: any;
+        let size: any;
+        let outline: any;
+        let disabled: any;
+        let children: any;
+        let style: any;
     }
 }
 export default Button;
-import PropTypes from 'prop-types';

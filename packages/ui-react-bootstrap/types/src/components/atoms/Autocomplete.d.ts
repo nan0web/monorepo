@@ -9,11 +9,10 @@ declare function Autocomplete({ options, onSelect, placeholder, value: initialVa
 }): import("react/jsx-runtime").JSX.Element;
 declare namespace Autocomplete {
     namespace propTypes {
-        let options: PropTypes.Requireable<NonNullable<any[] | ((...args: any[]) => any) | Map<unknown, unknown>>>;
-        let onSelect: PropTypes.Requireable<(...args: any[]) => any>;
-        let placeholder: PropTypes.Requireable<string>;
-        let value: PropTypes.Requireable<string>;
+        let options: any;
+        let onSelect: any;
+        let placeholder: any;
+        let value: any;
     }
 }
 export default Autocomplete;
-import PropTypes from 'prop-types';

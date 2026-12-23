@@ -46,7 +46,8 @@
   "author": "ЯRаСлав YaRaSLove <support@yaro.page>",
   "license": "ISC",
   "dependencies": {
-    "@nan0web/log": "workspace:*"
+    "@nan0web/log": "workspace:*",
+    "@nan0web/transformer": "workspace:*"
   },
   "devDependencies": {
     "@nan0web/db": "workspace:*",

@@ -10,11 +10,10 @@ declare function Input({ type, mask, label, help, ...props }: {
 }): import("react/jsx-runtime").JSX.Element;
 declare namespace Input {
     namespace propTypes {
-        let type: PropTypes.Requireable<string>;
-        let placeholder: PropTypes.Requireable<string>;
-        let as: PropTypes.Requireable<string>;
-        let style: PropTypes.Requireable<object>;
+        let type: any;
+        let placeholder: any;
+        let as: any;
+        let style: any;
     }
 }
 export default Input;
-import PropTypes from 'prop-types';
