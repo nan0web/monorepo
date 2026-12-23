@@ -101,9 +101,7 @@ export class WorkflowSync extends Model {
 	 * @returns {Promise<WorkflowFile[]>}
 	 */
 	async fetchLocaleDir(repo, locale, cacheBaseUri, relPrefix = '') {
-		const apiPath = relPrefix
-			? `docs/${locale}/workflows/${relPrefix}`
-			: `docs/${locale}/workflows`
+		const apiPath = relPrefix ? `docs/${locale}/workflows/${relPrefix}` : `docs/${locale}/workflows`
 		const apiUrl = `https://api.github.com/repos/${repo.owner}/${repo.repo}/contents/${apiPath}?ref=${repo.branch}`
 		const res = await this.$fetch(apiUrl).catch(() => null)
 		if (!res || !res.ok) return []

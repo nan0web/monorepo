@@ -14,7 +14,7 @@ describe('DB v3.6.1 — fetch cache & inheritance contract', () => {
 		['uk/news/c.yaml', { title: 'C', terms: { $ref: '/uk/shared/terms.yaml' } }],
 	]
 
-	it('читає базові/глобальні/ref файли 1 раз для всіх документів однієї директорії та інвалідує при записі', async () => {
+	it('reads base/global/ref files once per directory and invalidates on write', async () => {
 		const db = new DB({ predefined: new Map(predefined) })
 		await db.connect()
 
@@ -32,12 +32,12 @@ describe('DB v3.6.1 — fetch cache & inheritance contract', () => {
 			return origReadDir(...args)
 		}
 
-		// 1. Перше читання a.yaml (прогрів кешу директорії та $ref)
+		// 1. First read of a.yaml (warms up directory and $ref cache)
 		const a = await db.fetch('uk/news/a.yaml')
 		const afterFirstReadDirs = readDirCalls
 		const afterFirstLoads = loadCalls
 
-		// 2. Читання b.yaml та c.yaml в тій самій директорії — 0 нових readDir, тільки 2 loadDocument
+		// 2. Read b.yaml and c.yaml in the same directory — 0 new readDir calls, only 2 loadDocument calls
 		const [b, c] = await Promise.all([
 			db.fetch('uk/news/b.yaml'),
 			db.fetch('uk/news/c.yaml'),
@@ -59,30 +59,43 @@ describe('DB v3.6.1 — fetch cache & inheritance contract', () => {
 		assert.equal(
 			readDirCalls,
 			afterFirstReadDirs,
-			'Для b.yaml та c.yaml у тій самій директорії readDir не має викликатись повторно'
+			'readDir must not be called again for b.yaml and c.yaml in the same directory'
 		)
 		assert.equal(
 			loadCalls,
 			afterFirstLoads + 2,
-			'Для b.yaml та c.yaml мають завантажуватись лише самі документи (без повторного _.yaml, _/*, $ref)'
+			'only the documents themselves must be loaded for b.yaml and c.yaml (without re-reading _.yaml, _/*, $ref)'
 		)
 
-		// 3. Повторне читання тих самих документів — 0 нових зчитувань
+		// 3. Repeat read of the same documents — 0 new reads
 		const beforeRepeatLoads = loadCalls
 		await db.fetch('uk/news/a.yaml')
 		await db.fetch('uk/news/b.yaml')
-		assert.equal(loadCalls, beforeRepeatLoads, 'Повторний fetch не має викликати loadDocument')
-		assert.equal(readDirCalls, afterFirstReadDirs, 'Повторний fetch не має викликати readDir')
+		assert.equal(loadCalls, beforeRepeatLoads, 'repeat fetch must not call loadDocument')
+		assert.equal(readDirCalls, afterFirstReadDirs, 'repeat fetch must not call readDir')
 
-		// 3. Захист від мутації кешу
+		// 4. Cache mutation protection
 		a.title = 'MUTATED'
 		const aFresh = await db.fetch('uk/news/a.yaml')
 		assert.equal(aFresh.title, 'A')
 
-		// 4. Інвалідація кешу при збереженні
+		// 5. Cache invalidation on save
 		await db.saveDocument('uk/news/a.yaml', { title: 'A-updated' })
 		const a2 = await db.fetch('uk/news/a.yaml')
 		assert.equal(a2.title, 'A-updated')
 		assert.equal(a2.site, 'Bank')
+	})
+
+	it('does not throw DataCloneError when fetching documents with functions (e.g. Markdown AST)', async () => {
+		const db = new DB({
+			predefined: new Map([
+				['uk/docs/index.md', { title: 'Docs', render: (el) => el.language }],
+			]),
+		})
+		await db.connect()
+
+		const doc = await db.fetch('uk/docs/index.md')
+		assert.equal(doc.title, 'Docs')
+		assert.equal(typeof doc.render, 'function')
 	})
 })

@@ -15,7 +15,7 @@ export class PipelineListModel extends ModelAsApp {
 	async *run() {
 		const { t } = this._
 		const pipelines = [
-			{ name: 'app', desc: '9-phase OLMUI development pipeline (Seed -> Model -> Contract -> UI -> QA).' },
+			{ name: 'app', desc: 'CoCoDev v2 7-step pipeline (01-intent -> 07-sync with ui-matrix).' },
 			{ name: 'logic', desc: 'Processes text filtering through the 4 Laws of Logic.' }
 		]
 

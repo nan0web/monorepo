@@ -46,13 +46,14 @@ export class WorkflowSync extends Model {
      */
     fetchRemote(locale: string, cacheBaseUri: string): Promise<WorkflowFile[]>;
     /**
-     * Fetches a single locale directory from GitHub Contents API.
+     * Fetches a single locale directory (recursively) from GitHub Contents API.
      * @param {RepoRef} repo
      * @param {string} locale
      * @param {string} cacheBaseUri
+     * @param {string} [relPrefix]
      * @returns {Promise<WorkflowFile[]>}
      */
-    fetchLocaleDir(repo: RepoRef, locale: string, cacheBaseUri: string): Promise<WorkflowFile[]>;
+    fetchLocaleDir(repo: RepoRef, locale: string, cacheBaseUri: string, relPrefix?: string): Promise<WorkflowFile[]>;
     /**
      * Collects workflow files using source cascade with English fallback.
      * @param {string} locale
@@ -61,13 +62,14 @@ export class WorkflowSync extends Model {
      */
     collectWorkflows(locale: string, cacheBaseUri: string): Promise<WorkflowFile[]>;
     /**
-     * Reads markdown files from a virtual directory into map without overwriting higher-priority entries.
+     * Reads markdown files recursively from a virtual directory without overwriting higher-priority entries.
      * @param {string} dir
      * @param {string} locale
      * @param {Map<string, WorkflowFile>} target
+     * @param {string} [relPrefix]
      * @returns {Promise<void>}
      */
-    readDirIntoMap(dir: string, locale: string, target: Map<string, WorkflowFile>): Promise<void>;
+    readDirIntoMap(dir: string, locale: string, target: Map<string, WorkflowFile>, relPrefix?: string): Promise<void>;
 }
 export type WorkflowFile = {
     name: string;

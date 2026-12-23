@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import DB from '../../../../src/DB.js'
+import DB from '../../../../src/DB/DB.js'
 
 describe('@nan0web/db v3.6.3: createRootUp with dot-prefixed directories', () => {
 	it('treats .agent/strategy as extensionless and searches DATA_EXTNAMES', async () => {

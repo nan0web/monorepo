@@ -1,6 +1,6 @@
 /**
  * Returns true when parsed boundary blocks contain only read-only discovery commands
- * (plus optional @validate), so they should execute without blocking on H_r mismatch.
+ * (plus optional @validate / metadata blocks), so they should execute without blocking on H_r mismatch.
  * @param {Array<{ filename?: string }>} files
  * @returns {boolean}
  */
@@ -67,6 +67,7 @@ export function buildValidationCorrectionPrompt(report: {
     unexpected: string[];
 }): string;
 export const READ_ONLY_COMMANDS: Set<string>;
+export const METADATA_BLOCKS: Set<string>;
 export class ValidateCommand extends Command {
     /**
      * Parses declared target names from the @validate block content.

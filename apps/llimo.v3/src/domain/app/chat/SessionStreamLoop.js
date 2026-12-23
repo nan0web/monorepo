@@ -4,6 +4,7 @@ import { StrictBoundaryInterpreter } from '../../../utils/StrictBoundaryInterpre
 import { StatsLogger } from '../../../utils/StatsLogger.js'
 import { evaluateValidation, buildValidationCorrectionPrompt, formatValidationSummary, isReadOnlyDiscovery } from '../commands/ValidateCommand.js'
 import { createSessionStats, recordSessionCall, formatSessionSummary, extractTitleText, saveSessionMeta } from './SessionMeta.js'
+import { presentAnswer } from './AnswerActions.js'
 
 export { createSessionStats, recordSessionCall, formatSessionSummary, extractTitleText, saveSessionMeta }
 
@@ -109,7 +110,7 @@ export async function* processInput(session, ctx, UI, inputSchema) {
 	await session._currentDb.saveDocument('prompt.md', promptText)
 
 	if (ctx.messages.length === 0 || ctx.messages[ctx.messages.length - 1].content !== promptText) {
-		ctx.messages.push({ role: 'user', content: promptText })
+		ctx.messages.push({ role: 'user', content: promptText, ts: new Date().toISOString() })
 	}
 
 	const strategy = await AiStrategyModel.loadFromDb(db)
@@ -160,7 +161,8 @@ export async function* processInput(session, ctx, UI, inputSchema) {
 				yield show(modelPrefix + t(UI.trying_model, { modelId: currentModelId }) + estCostText, 'info')
 				await session._currentDb.saveDocument('messages.jsonl', messages)
 
-				const stream = await ai.streamText(modelInfo, messages)
+				const apiMessages = messages.map(({ role, content }) => ({ role, content }))
+				const stream = await ai.streamText(modelInfo, apiMessages)
 				const start = Date.now()
 				let tempAnswer = ''
 				yield progress(t(UI.streaming), 0)
@@ -176,6 +178,7 @@ export async function* processInput(session, ctx, UI, inputSchema) {
 				if (!parsed.isValid) throw new Error(`Format validation failed: ${parsed.error}`)
 
 				const validation = evaluateValidation(parsed.files, strategy.skipValidate)
+				await session._currentDb.saveDocument('messages.jsonl', [...messages, { role: 'assistant', content: tempAnswer, ts: new Date().toISOString() }])
 				const { usage, cost } = await computeAndLogUsage(session, modelInfo, messages, tempAnswer, elapsed, stream, validation)
 				yield show(t(UI.metrics_summary, StatsLogger.formatMetrics(usage, elapsed, cost)))
 
@@ -190,6 +193,7 @@ export async function* processInput(session, ctx, UI, inputSchema) {
 					}
 					break
 				}
+				if (parsed.files.length === 0 && tempAnswer.trim() && (yield* presentAnswer(tempAnswer.trim(), { ...session._, db: session._currentDb })) === 'exit') return false
 				return tempAnswer
 			} catch (/** @type {any} */ err) {
 				const errorDisplay = formatProviderError(err)
@@ -236,6 +240,13 @@ export async function* processRequests(session, parsed, modifiedFiles, ctx, UI) 
 		if (file.filename === '@error') {
 			const msg = String(file.content || '').trim() || 'Model reported an error'
 			await session.logTrace({ type: 'model_error', message: msg }); yield show(msg, 'error'); continue
+		}
+		if (file.filename === '@answer') {
+			const text = String(file.content || '').trim()
+			if (text && (yield* presentAnswer(text, { ...session._, db: session._currentDb })) === 'exit') {
+				return result({ status: 'ok', id: session.id, savedFiles: session.savedFiles || [] })
+			}
+			continue
 		}
 		const commandAlias = file.filename.slice(1)
 		const CommandClass = session.commandsRegistry.get(commandAlias)

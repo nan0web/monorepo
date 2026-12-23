@@ -1,5 +1,75 @@
 /**
- * Parses subcommand name, positional argument, and `--msg` / `--out` flags from ChatSessionModel input/positionals.
+ * Removes ANSI CSI and OSC escape sequences from text.
+ * @param {any} value
+ * @returns {string}
+ */
+export function stripAnsi(value: any): string;
+/**
+ * Extracts the first `maxWords` words from the first user message (excluding system/instructions).
+ * @param {Array<{ role: string, content: string }>} messages
+ * @param {number} [maxWords=12]
+ * @returns {string}
+ */
+export function extractFirstUserWords(messages?: Array<{
+    role: string;
+    content: string;
+}>, maxWords?: number): string;
+export function formatCompactTokens(tokens: any): string;
+/**
+ * Loads summary metadata for a session ID. Returns null for empty prefix directories (e.g. `2026`).
+ * @param {any} chatDb
+ * @param {string} sessionId
+ * @returns {Promise<{ id: string, title: string, updatedAt: string, tokens: number, cost: number } | null>}
+ */
+export function loadSessionSummary(chatDb: any, sessionId: string): Promise<{
+    id: string;
+    title: string;
+    updatedAt: string;
+    tokens: number;
+    cost: number;
+} | null>;
+/**
+ * Formats a session summary row for interactive selection.
+ * @param {{ id: string, title: string, updatedAt: string, tokens: number, cost: number }} summary
+ * @param {number} [nowMs=Date.now()]
+ * @returns {string}
+ */
+export function formatSessionOptionLabel(summary: {
+    id: string;
+    title: string;
+    updatedAt: string;
+    tokens: number;
+    cost: number;
+}, nowMs?: number): string;
+/**
+ * Formats a compact arrow/symbol marker for a message role.
+ * @param {string} role
+ * @returns {string}
+ */
+export function formatRoleMarker(role: string): string;
+/**
+ * Formats a timestamp as a colorized 4-character right-aligned relative age.
+ * @param {string | number | Date | null | undefined} value
+ * @param {number} [nowMs=Date.now()]
+ * @returns {string}
+ */
+export function formatRelativeAge(value: string | number | Date | null | undefined, nowMs?: number): string;
+/**
+ * Formats a compact message preview line fitted to terminal width.
+ * @param {{ role: string, content: string, ts?: string | number | Date }} msg
+ * @param {number} displayIdx
+ * @param {number} [maxWidth=80]
+ * @param {number} [indexWidth=2]
+ * @param {number} [nowMs=Date.now()]
+ * @returns {string}
+ */
+export function formatMessagePreview(msg: {
+    role: string;
+    content: string;
+    ts?: string | number | Date;
+}, displayIdx: number, maxWidth?: number, indexWidth?: number, nowMs?: number): string;
+/**
+ * Parses subcommand name, positional argument, and `--msg` / `--out` / `--format` / `--all` flags from ChatSessionModel input/positionals.
  * @param {any} data
  * @returns {{ Model: typeof ModelAsApp, subData: Record<string, any> } | null}
  */
@@ -30,7 +100,7 @@ export class ChatSelectModel extends ModelAsApp {
     run(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent | import("@nan0web/ui/src/core/Intent.js").AskIntent, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
 }
 /**
- * ChatShowModel — `llimo3 chat show [sessionId] [--msg <spec>]`
+ * ChatShowModel — `llimo3 chat show [sessionId] [--msg <spec>] [--format md|txt] [--out file]`
  */
 export class ChatShowModel extends ModelAsApp {
     static alias: string;
@@ -38,6 +108,12 @@ export class ChatShowModel extends ModelAsApp {
         noChatDb: string;
         noSession: string;
         noMessages: string;
+        exported: string;
+        selectPrompt: string;
+        doneOption: string;
+        afterShowPrompt: string;
+        collapseOption: string;
+        closeOption: string;
     };
     static sessionId: {
         help: string;
@@ -50,10 +126,23 @@ export class ChatShowModel extends ModelAsApp {
         default: string;
         type: string;
     };
+    static format: {
+        help: string;
+        default: string;
+        type: string;
+    };
+    static out: {
+        help: string;
+        default: string;
+        type: string;
+    };
     constructor(data?: {}, options?: {});
     /** @type {string} */ sessionId: string;
     /** @type {string} */ msg: string;
-    run(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
+    /** @type {string} */ format: string;
+    /** @type {string} */ out: string;
+    runInteractive(sessionId: any, messages: any, indices: any, t: any): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent | import("@nan0web/ui/src/core/Intent.js").AskIntent, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
+    run(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent | import("@nan0web/ui/src/core/Intent.js").AskIntent, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
 }
 /**
  * ChatExportModel — `llimo3 chat export [sessionId] [--msg <spec>] [--out file.md]`
@@ -87,5 +176,47 @@ export class ChatExportModel extends ModelAsApp {
     /** @type {string} */ out: string;
     run(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
 }
-export const CHAT_HISTORY_COMMANDS: (typeof ChatSelectModel | typeof ChatShowModel | typeof ChatExportModel)[];
+/**
+ * ChatDeleteModel — `llimo3 chat delete [ID] [--all]`
+ */
+export class ChatDeleteModel extends ModelAsApp {
+    static alias: string;
+    static UI: {
+        noChatDb: string;
+        noSession: string;
+        noMatch: string;
+        ambiguous: string;
+        alreadyEmpty: string;
+        confirmOne: string;
+        confirmAll: string;
+        cancelled: string;
+        wrongAnswer: string;
+        deletedOne: string;
+        deletedAll: string;
+    };
+    static sessionId: {
+        help: string;
+        default: string;
+        type: string;
+        positional: boolean;
+    };
+    static all: {
+        help: string;
+        type: string;
+        default: boolean;
+    };
+    static confirm: {
+        help: string;
+        default: string;
+        type: string;
+    };
+    constructor(data?: {}, options?: {});
+    /** @type {string} */ sessionId: string;
+    /** @type {boolean} */ all: boolean;
+    /** @type {string} */ confirm: string;
+    _challenge: any;
+    runDeleteAll(chatDb: any, db: any, t: any): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent | import("@nan0web/ui/src/core/Intent.js").AskIntent, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
+    run(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent | import("@nan0web/ui/src/core/Intent.js").AskIntent, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
+}
+export const CHAT_HISTORY_COMMANDS: (typeof ChatSelectModel | typeof ChatShowModel | typeof ChatExportModel | typeof ChatDeleteModel)[];
 import { ModelAsApp } from '@nan0web/ui';

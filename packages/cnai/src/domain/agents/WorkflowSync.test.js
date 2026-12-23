@@ -38,9 +38,7 @@ describe('WorkflowSync — nested skill tree recursion', () => {
 			'@ws/docs/uk/workflows/cocodev-orchestrator': [
 				{ name: 'SKILL.md', isDirectory: false, isFile: true },
 			],
-			'@app/assets/workflows/uk': [
-				{ name: 'cocodev', isDirectory: true, isFile: false },
-			],
+			'@app/assets/workflows/uk': [{ name: 'cocodev', isDirectory: true, isFile: false }],
 			'@app/assets/workflows/uk/cocodev': [
 				{ name: '01-intent', isDirectory: true, isFile: false },
 				{ name: '07-sync', isDirectory: true, isFile: false },
@@ -87,9 +85,8 @@ describe('WorkflowSync — nested skill tree recursion', () => {
 				{ type: 'file', name: 'SKILL.md', download_url: 'https://raw.example/SKILL.md' },
 				{ type: 'dir', name: '01-intent' },
 			],
-			'https://api.github.com/repos/nan0web/cnai/contents/docs/uk/workflows/cocodev/01-intent?ref=main': [
-				{ type: 'file', name: 'README.md', download_url: 'https://raw.example/01-README.md' },
-			],
+			'https://api.github.com/repos/nan0web/cnai/contents/docs/uk/workflows/cocodev/01-intent?ref=main':
+				[{ type: 'file', name: 'README.md', download_url: 'https://raw.example/01-README.md' }],
 			'https://raw.example/check.md': '# check',
 			'https://raw.example/SKILL.md': '# SKILL',
 			'https://raw.example/01-README.md': '# 01-intent',
@@ -114,6 +111,9 @@ describe('WorkflowSync — nested skill tree recursion', () => {
 
 		const names = fetched.map((f) => f.name).sort()
 		assert.deepEqual(names, ['check.md', 'cocodev/01-intent/README.md', 'cocodev/SKILL.md'])
-		assert.equal(saved.get('@nan0/cnai/assets/workflows/uk/cocodev/01-intent/README.md'), '# 01-intent')
+		assert.equal(
+			saved.get('@nan0/cnai/assets/workflows/uk/cocodev/01-intent/README.md'),
+			'# 01-intent'
+		)
 	})
 })

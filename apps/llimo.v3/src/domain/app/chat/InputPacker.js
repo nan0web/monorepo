@@ -1,6 +1,26 @@
 import path from 'node:path'
 
 /**
+ * Checks whether a string is a glob pattern rather than plain prose or a question.
+ * @param {string} value
+ * @returns {boolean}
+ */
+export function isGlobPattern(value) {
+	const s = String(value || '').trim()
+	if (!s || s.includes('\n')) return false
+	if (!/[\*\?\{]/.test(s)) return false
+	// Plain prose / questions containing spaces without path separators are not globs
+	if (/\s/.test(s) && !s.includes('/') && !s.startsWith('@')) return false
+	// Trailing '?' with no other glob tokens (e.g. "How?", "Why?") is punctuation, not a glob
+	if (!s.includes('*') && !s.includes('{') && s.endsWith('?') && !s.slice(0, -1).includes('?')) {
+		if (!s.includes('/') && !/\.\w/.test(s)) return false
+	}
+	// Single '{' without matching '}' is not a brace expansion glob
+	if (!s.includes('*') && !s.includes('?') && !(s.includes('{') && s.includes('}'))) return false
+	return true
+}
+
+/**
  * InputPacker — expands file paths, globs, checklist references, and CLI positionals into prompt text.
  */
 export class InputPacker {
@@ -31,7 +51,7 @@ export class InputPacker {
 			}
 		}
 
-		if (relativePath.includes('*') || relativePath.includes('?') || relativePath.includes('{')) {
+		if (isGlobPattern(relativePath)) {
 			return this.resolveGlob(relativePath)
 		}
 
@@ -44,6 +64,7 @@ export class InputPacker {
 	 * @returns {Promise<Array<{ path: string, isDb: boolean }>>}
 	 */
 	async resolveGlob(relativePath) {
+		if (!isGlobPattern(relativePath)) return []
 		try {
 			const mm = (await import('micromatch')).default
 			const pattern = relativePath.startsWith('@workflows/')
@@ -155,6 +176,44 @@ export class InputPacker {
 		}
 
 		return text
+	}
+
+	/**
+	 * Strictly resolves file/glob positional arguments, reporting missing paths instead of ignoring them.
+	 * Supports filenames with spaces.
+	 * @param {string[]} paths
+	 * @returns {Promise<{ text: string, missing: string[] }>}
+	 */
+	async packStrictFiles(paths = []) {
+		this.injectedFiles.clear()
+		const missing = []
+		const blocks = []
+		const injected = new Set()
+
+		for (const raw of paths) {
+			const target = String(raw || '').trim()
+			if (!target) continue
+			const resolved = await this.resolvePaths(target)
+			if (resolved.length === 0) {
+				missing.push(target)
+				continue
+			}
+			for (const entry of resolved) {
+				if (injected.has(entry.path)) continue
+				injected.add(entry.path)
+				const content = await this.readEntry(entry)
+				if (content === null) {
+					missing.push(entry.path)
+					continue
+				}
+				this.injectedFiles.set(entry.path, Buffer.byteLength(content, 'utf8'))
+				const filename = entry.path.split('/').pop() || entry.path
+				const ext = entry.path.split('.').pop() || 'txt'
+				blocks.push(`#### [${filename}](${entry.path})\n\`\`\`${ext}\n${content}\n\`\`\``)
+			}
+		}
+
+		return { text: blocks.join('\n\n'), missing }
 	}
 
 	/**

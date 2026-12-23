@@ -1,5 +1,7 @@
 export class AppPipelineModel extends ModelAsApp {
     static alias: string;
+    static STEPS: string[];
+    static UI_MATRIX: string[];
     static UI: {
         title: string;
     };
@@ -32,6 +34,6 @@ export class AppPipelineModel extends ModelAsApp {
      * @param {any} fsPromises
      * @param {any} pathMod
      */
-    detectCurrentPhase(cwd: string, fsMod: any, fsPromises: any, pathMod: any): Promise<"1-seed" | "2-model" | "3-contract" | "4-adapter" | "5-ui-cli" | "6-ui-chat" | "7-ui-web" | "8-ui-mobile" | "9-qa">;
+    detectCurrentPhase(cwd: string, fsMod: any, fsPromises: any, pathMod: any): Promise<"01-intent" | "02-knowledge" | "03-model" | "04-contract" | "05-build" | "06-inspect" | "07-sync">;
 }
 import { ModelAsApp } from '@nan0web/ui';

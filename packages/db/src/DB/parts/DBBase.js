@@ -1270,7 +1270,10 @@ export default class DBBase {
 			})
 		}
 
-		let delta = relative(foundDir, target)
+		const foundBase = foundDir.endsWith('/') ? foundDir : `${foundDir}/`
+		const targetBase = target.endsWith('/') ? target : `${target}/`
+		let delta = relative(foundBase, targetBase)
+		if (delta.endsWith('/')) delta = delta.slice(0, -1)
 		if (delta === '.') delta = ''
 		if (delta.startsWith('./')) delta = delta.slice(2)
 

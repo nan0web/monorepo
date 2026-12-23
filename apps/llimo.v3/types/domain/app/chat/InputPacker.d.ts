@@ -1,4 +1,10 @@
 /**
+ * Checks whether a string is a glob pattern rather than plain prose or a question.
+ * @param {string} value
+ * @returns {boolean}
+ */
+export function isGlobPattern(value: string): boolean;
+/**
  * InputPacker — expands file paths, globs, checklist references, and CLI positionals into prompt text.
  */
 export class InputPacker {
@@ -48,6 +54,16 @@ export class InputPacker {
      * @returns {Promise<string>}
      */
     packInput(input: string): Promise<string>;
+    /**
+     * Strictly resolves file/glob positional arguments, reporting missing paths instead of ignoring them.
+     * Supports filenames with spaces.
+     * @param {string[]} paths
+     * @returns {Promise<{ text: string, missing: string[] }>}
+     */
+    packStrictFiles(paths?: string[]): Promise<{
+        text: string;
+        missing: string[];
+    }>;
     /**
      * Expands `- [label](path)` checklist lines into fenced code blocks.
      * @param {string} line

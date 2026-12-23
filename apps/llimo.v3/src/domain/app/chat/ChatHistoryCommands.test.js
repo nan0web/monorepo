@@ -5,8 +5,13 @@ import {
 	ChatSelectModel,
 	ChatShowModel,
 	ChatExportModel,
+	ChatDeleteModel,
+	CHAT_HISTORY_COMMANDS,
 	extractFirstUserWords,
+	formatMessagePreview,
+	formatRelativeAge,
 	formatSessionOptionLabel,
+	stripAnsi,
 } from './ChatHistoryCommands.js'
 import { ChatSessionModel } from '../ChatSessionModel.js'
 import { LlimoApp } from '../LlimoApp.js'
@@ -132,7 +137,7 @@ describe('ChatHistoryCommands', () => {
 		assert.equal(result.data.status, 'ok')
 		assert.equal(result.data.count, 1)
 		assert.equal(result.data.messages[0].index, 4)
-		assert.ok(intents.some((i) => i.type === 'show' && String(i.message || i.content || '').includes('#4 (assistant)')))
+		assert.ok(intents.some((i) => i.type === 'show' && String(i.message || i.content || '').includes('#4 ← (assistant)')))
 	})
 
 	it('export writes Markdown to --out file when provided', async () => {
@@ -225,13 +230,14 @@ describe('ChatHistoryCommands', () => {
 		const options = askIntent.schema?.options || askIntent.options
 		assert.deepEqual(options.map((o) => o.value), ['sess-abc', 'sess-dir'])
 		assert.ok(options[0].title.includes('🔒 Private audit'))
-		assert.ok(options[0].title.includes('2.4kT'))
+		assert.ok(options[0].title.includes('  3KT'))
 		assert.ok(options[0].title.includes('$0.0042'))
 		assert.ok(options[1].title.includes('One two three four five six seven eight nine ten eleven twelve…'))
 		assert.equal(result.data.id, 'sess-abc')
 	})
 
 	it('extracts first 12 words of first user message and formats option label cleanly', () => {
+		const now = Date.UTC(2026, 11, 23, 12, 0, 0)
 		const words = extractFirstUserWords([
 			{ role: 'system', content: 'Secret system prompt' },
 			{ role: 'user', content: '---boundary:note---\n# Setup home network router VPN firewall DNS DHCP NAT port forwarding rules today' },
@@ -243,10 +249,167 @@ describe('ChatHistoryCommands', () => {
 			updatedAt: '2026-12-23T01:25:00.000Z',
 			tokens: 12400,
 			cost: 0.0123,
-		})
+		}, now)
+		assert.ok(label.includes('\u001b[33m 10h\u001b[39m'))
 		assert.ok(label.includes('1c133037'))
-		assert.ok(label.includes('12kT'))
+		assert.ok(label.includes(' 13KT'))
 		assert.ok(label.includes('$0.0123'))
 		assert.ok(label.includes('🛜 Інтернет і звʼязок'))
+	})
+
+	it('delete --all cancels and deletes nothing on wrong answer or cancel', async () => {
+		const deleted = []
+		const sessions = { ...SAMPLE_SESSIONS }
+		const { db, docs } = createMemoryDb(sessions, { id: 'alpha-1001' })
+		const chatDb = db.mounts.get('@chat')
+		chatDb.dropDocument = async (uri) => {
+			deleted.push(uri)
+			return true
+		}
+
+		const wrongCmd = new ChatDeleteModel({ all: true }, { db, t, challenge: { a: 3, b: 4 } })
+		const wrongRes = await collectIntents(wrongCmd.run(), [{ value: '9' }])
+		assert.equal(wrongRes.result.data.status, 'cancelled')
+		assert.equal(wrongRes.result.data.deleted, 0)
+		assert.deepEqual(deleted, [])
+		assert.equal(docs.get('@local/current').id, 'alpha-1001')
+
+		const cancelCmd = new ChatDeleteModel({ all: true }, { db, t, challenge: { a: 2, b: 5 } })
+		const cancelRes = await collectIntents(cancelCmd.run(), [{ cancelled: true }])
+		assert.equal(cancelRes.result.data.status, 'cancelled')
+		assert.equal(cancelRes.result.data.deleted, 0)
+		assert.deepEqual(deleted, [])
+		assert.equal(docs.get('@local/current').id, 'alpha-1001')
+	})
+
+	it('delete --all deletes all sessions and clears @local/current on correct math answer', async () => {
+		const deleted = []
+		const sessions = { ...SAMPLE_SESSIONS }
+		const { db, docs } = createMemoryDb(sessions, { id: 'alpha-1001' })
+		const chatDb = db.mounts.get('@chat')
+		chatDb.dropDocument = async (uri) => {
+			deleted.push(uri)
+			delete sessions[uri]
+			return true
+		}
+
+		const cmd = new ChatDeleteModel({ all: true }, { db, t, challenge: { a: 4, b: 5 } })
+		const { intents, result } = await collectIntents(cmd.run(), [{ value: '9' }])
+		const askIntent = intents.find((i) => i.type === 'ask')
+		assert.ok(askIntent)
+		assert.equal(askIntent.schema?.type, 'text')
+		assert.ok(String(askIntent.schema?.help || askIntent.help || '').includes('4 + 5'))
+		assert.equal(result.data.status, 'ok')
+		assert.equal(result.data.deleted, 3)
+		assert.deepEqual(deleted.sort(), ['alpha-1001', 'alpha-1002', 'beta-2001'])
+		assert.deepEqual(docs.get('@local/current'), {})
+	})
+
+	it('delete routes via LlimoApp and empty is removed', async () => {
+		assert.ok(!CHAT_HISTORY_COMMANDS.some((C) => C.alias === 'empty'))
+		const { db } = createMemoryDb(SAMPLE_SESSIONS, { id: 'alpha-1001' })
+		const app = new LlimoApp({ command: 'chat', input: 'delete', _positionals: ['delete'] }, { db, t })
+		assert.ok(app.command instanceof ChatSessionModel)
+		assert.ok(app.command._historyCommand instanceof ChatDeleteModel)
+	})
+
+	it('show without --msg on multi-message session prompts compact select with #0 system, expands, collapses, and closes', async () => {
+		const { db } = createMemoryDb(SAMPLE_SESSIONS, { id: 'alpha-1001' })
+		const cmd = new ChatShowModel({}, { db, t })
+		const { intents, result } = await collectIntents(cmd.run(), [
+			{ value: '0' },
+			{ value: '__collapse__' },
+			{ value: '2' },
+			{ value: '__collapse__' },
+			{ value: '__done__' },
+		])
+		const askIntents = intents.filter((i) => i.type === 'ask')
+		assert.equal(askIntents.length, 5)
+		const listOpts = askIntents[0].schema?.options || askIntents[0].options
+		assert.equal(listOpts.length, 6)
+		assert.ok(listOpts[0].title.startsWith('#0 ⚙ '))
+		assert.ok(listOpts[0].title.includes('System rules'))
+		assert.ok(listOpts[2].title.startsWith('#2 ← '))
+		assert.ok(listOpts[2].title.includes('First reply'))
+		assert.equal(listOpts[5].value, '__done__')
+		assert.ok(intents.some((i) => i.type === 'show' && String(i.message || i.content || '').includes('#0 ⚙ (system)\nSystem rules')))
+		assert.ok(intents.some((i) => i.type === 'show' && String(i.message || i.content || '').includes('#2 ← (assistant)\nFirst reply')))
+		const afterOpts = askIntents[1].schema?.options || askIntents[1].options
+		assert.equal(afterOpts[0].value, '__collapse__')
+		assert.equal(afterOpts[1].value, '__close__')
+		assert.equal(result.data.status, 'ok')
+		assert.equal(result.data.id, 'alpha-1001')
+		assert.equal(result.data.count, 5)
+	})
+
+	it('show with --msg 0 outputs system instruction directly without prompting select', async () => {
+		const { db } = createMemoryDb(SAMPLE_SESSIONS, { id: 'alpha-1001' })
+		const cmd = new ChatShowModel({ msg: '0' }, { db, t })
+		const { intents, result } = await collectIntents(cmd.run())
+		assert.ok(!intents.some((i) => i.type === 'ask'))
+		assert.equal(result.data.status, 'ok')
+		assert.equal(result.data.count, 1)
+		assert.equal(result.data.messages[0].index, 0)
+		assert.equal(result.data.messages[0].role, 'system')
+		assert.ok(intents.some((i) => i.type === 'show' && String(i.message || i.content || '').includes('#0 ⚙ (system)\nSystem rules')))
+	})
+
+	it('show with --msg -1 outputs directly without prompting select', async () => {
+		const { db } = createMemoryDb(SAMPLE_SESSIONS, { id: 'alpha-1001' })
+		const cmd = new ChatShowModel({ msg: '-1' }, { db, t })
+		const { intents, result } = await collectIntents(cmd.run())
+		assert.ok(!intents.some((i) => i.type === 'ask'))
+		assert.equal(result.data.status, 'ok')
+		assert.equal(result.data.count, 1)
+		assert.equal(result.data.messages[0].index, 4)
+	})
+
+	it('stripAnsi removes CSI and OSC escape sequences cleanly', () => {
+		const raw = '\u001b[1;32mGreen\u001b[0m \u001b]8;;https://example.com\u0007Link\u001b]8;;\u001b\\ \u001b[?25hPlain'
+		assert.equal(stripAnsi(raw), 'Green Link Plain')
+	})
+
+	it('formatRelativeAge formats colorized 4-char right-aligned relative ages', () => {
+		const now = Date.UTC(2026, 11, 23, 12, 0, 0)
+		const samples = [
+			[new Date(now - 30 * 1000).toISOString(), '\u001b[31m 30s\u001b[39m', ' 30s'],
+			[now - 5 * 60 * 1000, '\u001b[38;5;208m  5m\u001b[39m', '  5m'],
+			[new Date(now - 15 * 3600 * 1000), '\u001b[33m 15h\u001b[39m', ' 15h'],
+			[now - 13 * 86400 * 1000, '\u001b[32m 13d\u001b[39m', ' 13d'],
+			[now - 10 * 30 * 86400 * 1000, '\u001b[34m10mo\u001b[39m', '10mo'],
+			[now - 345 * 86400 * 1000, '\u001b[34m11mo\u001b[39m', '11mo'],
+			[now - 30 * 365 * 86400 * 1000, '\u001b[35m 30y\u001b[39m', ' 30y'],
+		]
+		for (const [input, expected, plain] of samples) {
+			const actual = formatRelativeAge(input, now)
+			assert.equal(actual, expected)
+			assert.equal(stripAnsi(actual), plain)
+			assert.equal(stripAnsi(actual).length, 4)
+		}
+		assert.equal(formatRelativeAge('', now), '    ')
+		assert.equal(formatRelativeAge(null, now), '    ')
+		assert.equal(formatRelativeAge(undefined, now), '    ')
+		assert.equal(formatRelativeAge('invalid-date', now), '    ')
+	})
+
+	it('formatMessagePreview uses arrow markers, 4-char age, fixed-width B/KB/MB sizes, fg reset, and truncates long paths', () => {
+		const now = Date.UTC(2026, 11, 23, 12, 0, 0)
+		const ts15h = new Date(now - 15 * 3600 * 1000).toISOString()
+		const ts10mo = new Date(now - 10 * 30 * 86400 * 1000).toISOString()
+		const longPath = '/Users/example/very/deep/nested/directory/structure/with/a/really/long/filename.js'
+		const content = `\u001b[31mError:\u001b[0m ${longPath}`
+		const preview = formatMessagePreview({ role: 'assistant', content, ts: ts15h }, 3, 50, 2, now)
+		assert.ok(preview.startsWith('# 3 ← \u001b[33m 15h\u001b[39m '))
+		const match = stripAnsi(preview).match(/^(# 3 ← .{4} .{7}) · (.+)$/)
+		assert.ok(match, `unexpected preview format: ${JSON.stringify(preview)}`)
+		const snippet = match[2]
+		assert.ok(!snippet.includes('\u001b['))
+		assert.ok(snippet.endsWith('…'))
+		const prefixLen = match[1].length
+		const available = Math.max(12, 50 - prefixLen - 8)
+		assert.ok(snippet.length <= available)
+		assert.equal(formatMessagePreview({ role: 'user', content: '\u001b[36m\u001b[0m' }, 1, 80, 2, now), '# 1 →           9B')
+		assert.ok(formatMessagePreview({ role: 'system', content: 'x'.repeat(2048) }, 0, 80, 2, now).startsWith('# 0 ⚙        2.0KB · \u001b[90m'))
+		assert.ok(formatMessagePreview({ role: 'assistant', content: 'y'.repeat(1024 * 1024 + 200 * 1024), ts: ts10mo }, 12, 80, 2, now).startsWith('#12 ← \u001b[34m10mo\u001b[39m   1.2MB · \u001b[90m'))
 	})
 })

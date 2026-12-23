@@ -64,7 +64,7 @@ describe('Pipeline Stories', () => {
 
 		// 2. Setup mock configurations
 		const mockPhases = {}
-		for (const phase of ['1-seed', '2-model', '3-contract', '4-adapter', '5-ui-cli', '6-ui-chat', '7-ui-web', '8-ui-mobile', '9-qa']) {
+		for (const phase of AppPipelineModel.STEPS) {
 			mockPhases[phase] = {
 				workflows: ['init-project'],
 				inspectors: [],

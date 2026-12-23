@@ -112,7 +112,7 @@ export function buildValidationCorrectionPrompt(report) {
 	if (report.missing.length > 0) parts.push(`- listed in @validate but missing from response: ${report.missing.join(', ')}`)
 	if (report.unexpected.length > 0) parts.push(`- present in response but missing from @validate: ${report.unexpected.join(', ')}`)
 	parts.push(
-		'Reply with ONLY the corrected ---boundary:@validate--- block listing every emitted block header (exact file paths or bare command aliases like @ls, @get). One block per item, each ---boundary--- on its own line, no text outside blocks.'
+		'Resend the corrected ---boundary:@validate--- block together with EVERY emitted block listed in @validate (exact file paths or bare command aliases like @answer, @ls, @get). One block per item, each ---boundary--- on its own line, no text outside blocks.'
 	)
 	return parts.join('\n')
 }

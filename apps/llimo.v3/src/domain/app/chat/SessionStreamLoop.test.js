@@ -68,6 +68,7 @@ describe('SessionStreamLoop @validate & Jaccard H_r', () => {
 		const prompt = buildValidationCorrectionPrompt(report)
 		assert.ok(!prompt.includes('H_r'))
 		assert.ok(!prompt.includes('ENTIRE response'))
+		assert.ok(!prompt.includes('ONLY the corrected ---boundary:@validate--- block'))
 		assert.ok(prompt.includes('src/a.js'))
 		assert.ok(prompt.includes('bin/check-package.sh'))
 		assert.ok(prompt.includes('---boundary:@validate---'))
@@ -293,5 +294,107 @@ describe('SessionStreamLoop @title metadata handling', () => {
 		await saveSessionMeta(currentDb, { tokens: 1200, cost: 0.0025 })
 		assert.equal(saved.get('meta').title, '🔒 Приватність і налаштування')
 		assert.equal(saved.get('meta').tokens, 1200)
+	})
+})
+
+describe('SessionStreamLoop message persistence and answer display', () => {
+	const makeUI = () => ({
+		errorNoDb: 'err_db',
+		errorNoChatDb: 'err_chat',
+		packing_input: 'Packing...',
+		refreshing_models: 'Refreshing...',
+		building_prompt: 'Building...',
+		injected_files_summary: 'injected',
+		session_logs_saved: 'saved',
+		no_strategic_cascade: 'no_cascade',
+		skipping_model_context_overflow: 'skip',
+		prompt_details: 'prompt',
+		trying_model: 'trying',
+		streaming: 'streaming',
+		streaming_finished: 'done',
+		metrics_summary: 'metrics',
+		model_failed: 'failed',
+		errorSavingMeta: 'err_meta',
+	})
+
+	it('stamps ts on user/assistant in messages.jsonl, strips ts for streamText, and shows plain-text reply', async () => {
+		const savedDocs = new Map()
+		let receivedApiMessages = null
+		const db = {
+			mounts: new Map(),
+			async loadDocument() { return null },
+			async saveDocument() {},
+		}
+		const currentDb = {
+			async loadDocument(k) { return savedDocs.get(k) ?? null },
+			async saveDocument(k, v) { savedDocs.set(k, v) },
+			async saveFile() {},
+		}
+		const replyText = 'The United Nations has 193 member states.'
+		const ai = {
+			_modelsRefreshed: true,
+			async streamText(_modelInfo, messages) {
+				receivedApiMessages = messages
+				return {
+					textStream: (async function* () { yield replyText })(),
+					usage: Promise.resolve({ promptTokens: 10, completionTokens: 8 }),
+				}
+			},
+		}
+		const session = {
+			id: 'sess-answer',
+			input: 'How many UN member states?',
+			model: 'test-model',
+			injectedFiles: new Map(),
+			_currentModelIndex: 0,
+			_currentDb: currentDb,
+			_: { db, ai, t: (k) => k },
+			async logTrace() {},
+			async packInput(v) { return v },
+			async buildSystemPrompt() { return 'sys' },
+		}
+		const ctx = { messages: [], extraSystemMessages: [], agentIterations: 0, singleShot: true }
+		const events = []
+		for await (const intent of processInput(session, ctx, makeUI(), {})) {
+			events.push(intent)
+		}
+
+		assert.ok(Array.isArray(receivedApiMessages))
+		for (const m of receivedApiMessages) {
+			assert.equal('ts' in m, false)
+			assert.deepEqual(Object.keys(m).sort(), ['content', 'role'])
+		}
+
+		const savedMessages = savedDocs.get('messages.jsonl')
+		assert.ok(Array.isArray(savedMessages))
+		const userMsg = savedMessages.find((m) => m.role === 'user')
+		const assistantMsg = savedMessages.find((m) => m.role === 'assistant')
+		assert.ok(userMsg?.ts)
+		assert.equal(assistantMsg?.content, replyText)
+		assert.ok(assistantMsg?.ts)
+		assert.ok(events.some((e) => e.type === 'show' && e.message === replyText))
+	})
+
+	it('emits ---boundary:@answer--- content via show intent in processRequests', async () => {
+		const shown = []
+		const session = {
+			_: { t: (k) => k, os: { exists: async () => false } },
+			commandsRegistry: new Map(),
+			logTrace: async () => {},
+		}
+		const ctx = { messages: [], extraSystemMessages: [], agentIterations: 0, singleShot: true }
+		const gen = processRequests(
+			session,
+			{ files: [{ filename: '@answer', content: 'Final verified answer.' }] },
+			[],
+			ctx,
+			{}
+		)
+		let step = await gen.next()
+		while (!step.done) {
+			shown.push(step.value)
+			step = await gen.next()
+		}
+		assert.ok(shown.some((e) => e.type === 'show' && e.message === 'Final verified answer.'))
 	})
 })

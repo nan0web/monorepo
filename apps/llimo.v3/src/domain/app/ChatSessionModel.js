@@ -13,6 +13,9 @@ import { processInput, processRequests, loadSessionHistory, logTrace, formatSess
 import { resolveContinueState } from './chat/SessionContinue.js'
 import { MESSAGE_SLICE_HELP } from './chat/MessageSlice.js'
 import { resolveChatHistorySubcommand } from './chat/ChatHistoryCommands.js'
+import { isGlobPattern } from './chat/InputPacker.js'
+
+const looksLikeFilePath = (v) => { const s = String(v || '').trim(); return Boolean(s && !s.includes('\n') && (s.startsWith('@') || s.includes('/') || s.includes('\\') || /\.[a-z0-9]{1,10}$/i.test(s) || isGlobPattern(s))) }
 
 /**
  * ChatSessionModel — thin OLMUI orchestrator delegating to chat/* modules.
@@ -69,6 +72,7 @@ export class ChatSessionModel extends AiModelAsApp {
 		building_prompt: 'Packing system instructions...',
 		injected_files_summary: 'Injected {count} files into context ({bytes} bytes)',
 		session_logs_saved: 'Session logs saved: {path}',
+		file_not_found: 'Файл не знайдено: {paths}',
 		prompt_details: 'Prompt: {bytes} bytes (~{tokens}T)',
 		metrics_summary: 'Prompt {promptTokens}T | Completion {completionTokens}T | Cache {cacheTokens} | {speedPrompt} / {speedCompletion}T/s | {duration}s | ${cost}',
 		skipping_model_context_overflow: 'Skipping model {modelId}: estimated prompt tokens ({estimatedTokens}) exceeds model context limit ({contextLimit})',
@@ -92,6 +96,7 @@ export class ChatSessionModel extends AiModelAsApp {
 	static id = { help: 'Unique identifier for the chat session', default: null, type: 'string' }
 	static date = { help: 'Date of chat', default: null, type: Date }
 	static input = { help: 'Initial input prompt or path to file', default: '', type: 'text', positional: true }
+	static prompt = { help: 'Explicit text prompt', alias: 'p', default: '', type: 'string' }
 	static model = { help: 'AI model override for the session', default: '' }
 	static logsPath = { help: 'Absolute path to the directory hosting the chat artifacts', default: '' }
 	static status = { help: 'Current status of the execution: active, ok, failed', default: 'active' }
@@ -103,7 +108,9 @@ export class ChatSessionModel extends AiModelAsApp {
 	static from = { help: 'Continue session from message number (1-based)', alias: 'f', type: 'number', default: 0 }
 	static messages = { help: 'List messages in session and select where to continue from', alias: 'm', type: 'boolean', default: false }
 	static msg = { help: MESSAGE_SLICE_HELP, default: '', type: 'string' }
-	static out = { help: 'Output Markdown file path for chat export', default: '', type: 'string' }
+	static out = { help: 'Output file path for chat export', default: '', type: 'string' }
+	static format = { help: 'Output format: md or txt', default: '', type: 'string' }
+	static all = { help: 'Apply action to all sessions', type: 'boolean', default: false }
 	static verbose = { help: 'Show session logs path and verbose details', alias: 'v', type: 'boolean', default: true }
 
 	/**
@@ -128,8 +135,9 @@ export class ChatSessionModel extends AiModelAsApp {
 		this._promptBuilder = new PromptBuilder({ ...this._, commands: ChatSessionModel.commands })
 		this._inputPacker = new InputPacker({ db: this._.db, os: this._.os, positionals: this._positionals, injectedFiles: this.injectedFiles })
 		this._testRunner = new TestRunner({ db: this._.db, os: this._.os, positionals: this._positionals })
-		const historyMatch = resolveChatHistorySubcommand({ input: data.input ?? this.input, _positionals: data._positionals ?? this._positionals, msg: data.msg ?? this.msg, out: data.out ?? this.out })
-		this._historyCommand = historyMatch ? new historyMatch.Model(historyMatch.subData, options) : null
+		this._explicitPrompt = Boolean(data.prompt); if (data.prompt) this.input = String(data.prompt)
+		const h = resolveChatHistorySubcommand({ input: data.input ?? this.input, _positionals: data._positionals ?? this._positionals, msg: data.msg ?? this.msg, out: data.out ?? this.out, format: data.format ?? this.format, all: data.all ?? this.all })
+		this._historyCommand = h ? new h.Model(h.subData, options) : null
 	}
 
 	buildSystemPrompt(locale = 'uk') { return this._promptBuilder.buildSystemPrompt(locale, { input: this.input, workflow: this.workflow }) }
@@ -154,48 +162,32 @@ export class ChatSessionModel extends AiModelAsApp {
 	resetTddState() { this._tddAttempts = 0; this._previousFailCount = Infinity; this._degradationCount = 0; this._currentModelIndex = 0 }
 
 	async *runAutoVerify(modifiedFiles, ctx) {
-		const { t, db } = this._
-		let maxRetries = this.maxRetries || 3
+		const { t, db } = this._; let maxRetries = this.maxRetries || 3
 		if (!this._tddAttempts) { this._tddAttempts = 0; this._previousFailCount = Infinity; this._degradationCount = 0 }
-		this._tddAttempts++
-		yield show(t(ChatSessionModel.UI.auto_verify_running), 'info')
+		this._tddAttempts++; yield show(t(ChatSessionModel.UI.auto_verify_running), 'info')
 		const testResult = await this.runShortestPathTests(modifiedFiles)
 		await this.logTrace({ type: 'auto_verify', attempt: this._tddAttempts, max: maxRetries, success: testResult.success, failCount: testResult.failCount })
 		if (testResult.success) {
 			yield show(t(ChatSessionModel.UI.auto_verify_passed, { attempt: this._tddAttempts, max: maxRetries }), 'success')
-			this.resetTddState(); this.input = ''
-			return ctx.singleShot || this.autoVerify ? 'break' : 'continue'
+			this.resetTddState(); this.input = ''; return ctx.singleShot || this.autoVerify ? 'break' : 'continue'
 		}
-		const errors = this.extractErrors(testResult.output)
-		const failCount = testResult.failCount || 1
+		const errors = this.extractErrors(testResult.output), failCount = testResult.failCount || 1
 		yield show(t(ChatSessionModel.UI.auto_verify_failed, { attempt: this._tddAttempts, max: maxRetries, failCount }), 'warn')
 		let modelSwitched = false
-		if (this._previousFailCount === Infinity) {
-			this._previousFailCount = failCount
-		} else if (failCount < this._previousFailCount) {
+		if (this._previousFailCount === Infinity) this._previousFailCount = failCount
+		else if (failCount < this._previousFailCount) {
 			this.maxRetries = ++maxRetries; this._degradationCount = 0
 			yield show(t(ChatSessionModel.UI.auto_verify_progress, { prev: this._previousFailCount, curr: failCount }), 'info')
 			this._previousFailCount = failCount
 		} else {
 			this._degradationCount++
 			yield show(t(ChatSessionModel.UI.auto_verify_degradation, { prev: this._previousFailCount, curr: failCount, degradationCount: this._degradationCount, maxDegradations: 2 }), 'warn')
-			if (this._degradationCount >= 2) {
-				yield show(t(ChatSessionModel.UI.auto_verify_aborted_degradation), 'error')
-				this.resetTddState(); return 'break'
-			}
-			const strategy = await AiStrategyModel.loadFromDb(db)
-			const queue = this.model ? [this.model] : strategy.cascadeQueue
-			if (this._currentModelIndex + 1 < queue.length && !this.model) {
-				yield show(t(ChatSessionModel.UI.auto_verify_switching_model, { modelId: queue[++this._currentModelIndex] }), 'info')
-				modelSwitched = true
-			}
+			if (this._degradationCount >= 2) { yield show(t(ChatSessionModel.UI.auto_verify_aborted_degradation), 'error'); this.resetTddState(); return 'break' }
+			const strategy = await AiStrategyModel.loadFromDb(db), queue = this.model ? [this.model] : strategy.cascadeQueue
+			if (this._currentModelIndex + 1 < queue.length && !this.model) { yield show(t(ChatSessionModel.UI.auto_verify_switching_model, { modelId: queue[++this._currentModelIndex] }), 'info'); modelSwitched = true }
 		}
-		if (this._tddAttempts >= maxRetries && !modelSwitched) {
-			yield show(t(ChatSessionModel.UI.auto_verify_exhausted, { max: maxRetries }), 'error')
-			this.resetTddState(); return 'break'
-		}
-		this.input = t(ChatSessionModel.UI.auto_verify_prompt, { attempt: this._tddAttempts, max: maxRetries, errors })
-		ctx.singleShot = false; return 'continue'
+		if (this._tddAttempts >= maxRetries && !modelSwitched) { yield show(t(ChatSessionModel.UI.auto_verify_exhausted, { max: maxRetries }), 'error'); this.resetTddState(); return 'break' }
+		this.input = t(ChatSessionModel.UI.auto_verify_prompt, { attempt: this._tddAttempts, max: maxRetries, errors }); ctx.singleShot = false; return 'continue'
 	}
 
 	async *runVerificationMenu() {
@@ -218,80 +210,60 @@ export class ChatSessionModel extends AiModelAsApp {
 	async *run() {
 		if (this._historyCommand) return yield* this._historyCommand.run()
 		const { t, ai, db } = this._
-		if (!ai) throw new Error(t(ChatSessionModel.UI.errorNoAi))
-		if (!db) throw new Error(t(ChatSessionModel.UI.errorNoDb))
-		const chatDb = db.mounts.get('@chat')
-		if (!chatDb) throw new Error(t(ChatSessionModel.UI.errorNoChatDb))
+		if (!ai) throw new Error(t(ChatSessionModel.UI.errorNoAi)); if (!db) throw new Error(t(ChatSessionModel.UI.errorNoDb))
+		const chatDb = db.mounts.get('@chat'); if (!chatDb) throw new Error(t(ChatSessionModel.UI.errorNoChatDb))
 		await db.connect()
 
+		if (this.prompt) { this.input = String(this.prompt); this._explicitPrompt = true } else if (!this._explicitPrompt) {
+			const pos = Array.isArray(this._positionals) ? this._positionals.filter((x) => typeof x === 'string' && x.trim()) : []
+			const targets = !String(this.input || '').includes('\n') && pos.length > 0 ? pos : (this.input && looksLikeFilePath(this.input) ? [this.input] : [])
+			if (targets.length > 0) {
+				const strict = await this._inputPacker.packStrictFiles(targets)
+				if (strict.missing.length > 0) {
+					yield show(t(ChatSessionModel.UI.file_not_found, { paths: strict.missing.join(', ') }), 'error')
+					return result({ status: 'error', error: 'file_not_found', missing: strict.missing })
+				}
+			}
+		}
+
 		const current = (await db.loadDocument('@local/current')) ?? {}
-		current.id = this.id || current.id || randomUUID()
-		current.date = current.date ? new Date(current.date) : new Date()
-		this.id = current.id; this.date = current.date
-		await db.saveDocument('@local/current.nan0', current)
+		current.id = this.id || current.id || randomUUID(); current.date = current.date ? new Date(current.date) : new Date()
+		this.id = current.id; this.date = current.date; await db.saveDocument('@local/current.nan0', current)
 		this._currentDb = db.mounts.get('@current') || new DBFS({ cwd: chatDb.location(''), root: current.id })
 		const isContinue = Boolean(this.continue || this.from > 0 || this.messages)
 		yield show(t(isContinue ? ChatSessionModel.UI.welcome_continue : ChatSessionModel.UI.welcome, { id: this.id, date: this.date.toLocaleString() }), 'success')
-
-		const ctx = { singleShot: !!this.input, extraSystemMessages: [], agentIterations: 0, messages: [] }
-		let pendingReplayAnswer = null
-		if (isContinue) {
-			const cont = yield* resolveContinueState(this, ctx, ChatSessionModel.UI)
-			if (cont?.abortResult) return cont.abortResult
-			pendingReplayAnswer = cont?.pendingReplayAnswer ?? null
-		}
-		if (this.verbose && typeof this._currentDb?.location === 'function') {
-			yield show(t(ChatSessionModel.UI.session_logs_saved, { path: this._currentDb.location('') }), 'info')
-		}
-
+		const ctx = { singleShot: !!this.input, extraSystemMessages: [], agentIterations: 0, messages: [] }; let pendingReplayAnswer = null
+		if (isContinue) { const cont = yield* resolveContinueState(this, ctx, ChatSessionModel.UI); if (cont?.abortResult) return cont.abortResult; pendingReplayAnswer = cont?.pendingReplayAnswer ?? null }
+		if (this.verbose && typeof this._currentDb?.location === 'function') yield show(t(ChatSessionModel.UI.session_logs_saved, { path: this._currentDb.location('') }), 'info')
 		while (true) {
-			const answer = pendingReplayAnswer ?? (yield* this.processInput(ctx))
-			pendingReplayAnswer = null
+			const answer = pendingReplayAnswer ?? (yield* this.processInput(ctx)); pendingReplayAnswer = null
 			if (answer === false) break; if (answer === true) continue
 			ctx.messages.push({ role: 'assistant', content: answer })
-			const parsed = StrictBoundaryInterpreter.parse(answer)
-			const fileActions = yield* this.processFileChanges(parsed)
+			const parsed = StrictBoundaryInterpreter.parse(answer), fileActions = yield* this.processFileChanges(parsed)
 			if (fileActions === false) { this.input = ''; continue }
 			const modifiedFiles = Array.isArray(fileActions) ? fileActions : []
 			if (modifiedFiles.length) this.savedFiles = [...(this.savedFiles || []), ...modifiedFiles]
 			const reqActions = yield* this.processRequests(parsed, modifiedFiles, ctx)
-			if (reqActions === false) continue
-			if (reqActions && typeof reqActions === 'object' && reqActions.type === 'result') return reqActions
-			if (this.autoVerify && modifiedFiles.length > 0) {
-				const outcome = yield* this.runAutoVerify(modifiedFiles, ctx)
-				if (outcome === 'break') break; if (outcome === 'continue') continue
-			}
+			if (reqActions === false) continue; if (reqActions && typeof reqActions === 'object' && reqActions.type === 'result') return reqActions
+			if (this.autoVerify && modifiedFiles.length > 0) { const out = yield* this.runAutoVerify(modifiedFiles, ctx); if (out === 'break') break; if (out === 'continue') continue }
 			this.input = ''; if (ctx.singleShot) break
 		}
-		if (this._sessionStats?.calls > 0) {
-			yield show(formatSessionSummary(this._sessionStats), 'info')
-		}
+		if (this._sessionStats?.calls > 0) yield show(formatSessionSummary(this._sessionStats), 'info')
 		return result({ status: 'ok', id: this.id, savedFiles: this.savedFiles || [] })
 	}
 }
 export function applyPatch(original, patchText) { return applyDiffPatch(original, patchText) }
 
 export class VerificationActionModel extends ModelAsApp {
-	constructor(data = {}, options = {}) {
-		super(data, options)
-		this.key = data.key; this.cmd = data.cmd; this.labelKey = data.labelKey
-		this.runningKey = data.runningKey; this.passedKey = data.passedKey; this.failedKey = data.failedKey
-	}
+	constructor(data = {}, options = {}) { super(data, options); Object.assign(this, { key: data.key, cmd: data.cmd, labelKey: data.labelKey, runningKey: data.runningKey, passedKey: data.passedKey, failedKey: data.failedKey }) }
 	async *run() {
-		const { os, t } = /** @type {any} */ (this._)
-		yield show(t(ChatSessionModel.UI[this.runningKey]), 'info')
-		const out = await os.executeCommand(this.cmd)
-		const summary = this.formatOneLineSummary(out.stdout || out.stderr || '')
-		if (out.code === 0) {
-			yield show(t(ChatSessionModel.UI[this.passedKey], { output: summary }), 'success')
-			return result({ status: 'ok', success: true })
-		}
-		yield show(t(ChatSessionModel.UI[this.failedKey], { output: summary }), 'error')
-		return result({ status: 'error', success: false })
+		const { os, t } = /** @type {any} */ (this._); yield show(t(ChatSessionModel.UI[this.runningKey]), 'info')
+		const out = await os.executeCommand(this.cmd), summary = this.formatOneLineSummary(out.stdout || out.stderr || '')
+		if (out.code === 0) { yield show(t(ChatSessionModel.UI[this.passedKey], { output: summary }), 'success'); return result({ status: 'ok', success: true }) }
+		yield show(t(ChatSessionModel.UI[this.failedKey], { output: summary }), 'error'); return result({ status: 'error', success: false })
 	}
 	formatOneLineSummary(text) {
 		const lines = text.split('\n').map((l) => l.trim()).filter(Boolean)
-		const statsPattern = /(?:tests\s+\d+|pass\s+\d+|fail\s+\d+|failed\s+\d+|duration_ms\s+\d+|testsPassed|testsFailed|errors)/i
-		return lines.find((l) => statsPattern.test(l)) || lines[0] || 'Unknown output'
+		return lines.find((l) => /(?:tests\s+\d+|pass\s+\d+|fail\s+\d+|failed\s+\d+|duration_ms\s+\d+|testsPassed|testsFailed|errors)/i.test(l)) || lines[0] || 'Unknown output'
 	}
 }

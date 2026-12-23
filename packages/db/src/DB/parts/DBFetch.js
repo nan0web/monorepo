@@ -316,7 +316,11 @@ export default class DBFetch extends DBDir {
 
 		const result = data || opts.defaultValue
 		if (data !== undefined && !this._hasReference(data)) {
-			this._fetchCache.set(cacheKey, structuredClone(result))
+			try {
+				this._fetchCache.set(cacheKey, structuredClone(result))
+			} catch {
+				// Non-cloneable objects (e.g. parsed Markdown AST with functions) bypass the clone cache
+			}
 		}
 		return result
 	}

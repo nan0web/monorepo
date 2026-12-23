@@ -20,8 +20,20 @@ function ensureArray(val) {
 export class AppPipelineModel extends ModelAsApp {
 	static alias = 'app'
 
+	static STEPS = [
+		'01-intent',
+		'02-knowledge',
+		'03-model',
+		'04-contract',
+		'05-build',
+		'06-inspect',
+		'07-sync'
+	]
+
+	static UI_MATRIX = ['adapter', 'cli', 'chat', 'web', 'mobile']
+
 	static UI = {
-		title: '🚀 Running App Pipeline',
+		title: '🚀 Running CoCoDev v2 App Pipeline',
 	}
 
 	static task = {
@@ -100,7 +112,7 @@ export class AppPipelineModel extends ModelAsApp {
 
 		let lastSavedFiles = []
 		let totalIterations = 0
-		const maxIterations = 9 // Safe guard against infinite cycles
+		const maxIterations = AppPipelineModel.STEPS.length // Safe guard against infinite cycles
 
 		while (totalIterations < maxIterations) {
 			totalIterations++
@@ -235,7 +247,7 @@ export class AppPipelineModel extends ModelAsApp {
 				})
 			}
 
-			if (currentPhase === '9-qa') {
+			if (currentPhase === '07-sync') {
 				break
 			}
 
@@ -259,57 +271,59 @@ export class AppPipelineModel extends ModelAsApp {
 	 * @param {any} pathMod
 	 */
 	async detectCurrentPhase(cwd, fsMod, fsPromises, pathMod) {
-		const hasDescription =
+		const hasIntent =
 			fsMod.existsSync(pathMod.join(cwd, 'project.md')) ||
 			fsMod.existsSync(pathMod.join(cwd, 'project.yaml')) ||
 			fsMod.existsSync(pathMod.join(cwd, 'data/uk/project.md')) ||
 			fsMod.existsSync(pathMod.join(cwd, 'data/en/project.md')) ||
-			fsMod.existsSync(pathMod.join(cwd, 'releases/1/0/v1.0.0/release.md'))
+			fsMod.existsSync(pathMod.join(cwd, 'releases/1/0/v1.0.0/release.md')) ||
+			fsMod.existsSync(pathMod.join(cwd, 'task.md'))
 
-		if (!hasDescription) return '1-seed'
+		if (!hasIntent) return '01-intent'
 
 		const domainDir = pathMod.join(cwd, 'src/domain')
 		let hasModel = false
-		let hasTests = false
+		let hasContract = false
 		if (fsMod.existsSync(domainDir)) {
 			try {
 				const domainFiles = await fsPromises.readdir(domainDir)
-				hasModel = domainFiles.some(f => f.endsWith('.js') && !f.endsWith('.test.js') && !f.endsWith('.spec.js'))
-				hasTests = domainFiles.some(f => f.endsWith('.test.js') || f.endsWith('.spec.js'))
+				hasModel = domainFiles.some(
+					(f) => f.endsWith('.js') && !f.endsWith('.test.js') && !f.endsWith('.spec.js') && !f.endsWith('.story.js')
+				)
+				hasContract = domainFiles.some(
+					(f) => f.endsWith('.test.js') || f.endsWith('.spec.js') || f.endsWith('.story.js')
+				)
 			} catch (e) {}
 		}
 
-		if (!hasModel) return '2-model'
-		if (!hasTests) return '3-contract'
+		const hasKnowledge =
+			fsMod.existsSync(pathMod.join(cwd, 'docs/uk/knowledge.md')) ||
+			fsMod.existsSync(pathMod.join(cwd, 'docs/en/knowledge.md')) ||
+			fsMod.existsSync(pathMod.join(cwd, 'targetFiles.md')) ||
+			fsMod.existsSync(pathMod.join(cwd, '.datasets')) ||
+			hasModel
 
-		const hasAdapter = fsMod.existsSync(pathMod.join(cwd, 'src/ui/adapter')) ||
-			fsMod.existsSync(pathMod.join(cwd, 'src/domain/ui')) ||
-			(fsMod.existsSync(pathMod.join(cwd, 'src/ui')) && fsMod.readdirSync(pathMod.join(cwd, 'src/ui')).some(f => f.toLowerCase().includes('adapter')))
+		if (!hasKnowledge) return '02-knowledge'
+		if (!hasModel) return '03-model'
+		if (!hasContract) return '04-contract'
 
-		if (!hasAdapter) return '4-adapter'
+		const hasUiProjection = AppPipelineModel.UI_MATRIX.some((target) =>
+			fsMod.existsSync(pathMod.join(cwd, 'src/ui', target))
+		)
+		const hasBuild =
+			hasUiProjection ||
+			fsMod.existsSync(pathMod.join(cwd, 'dist')) ||
+			fsMod.existsSync(pathMod.join(cwd, 'index.html'))
 
-		const hasCli = fsMod.existsSync(pathMod.join(cwd, 'src/ui/cli')) ||
-			fsMod.existsSync(pathMod.join(cwd, 'src/ui/cli/index.js')) ||
-			fsMod.existsSync(pathMod.join(cwd, 'bin/index.js'))
+		if (!hasBuild) return '05-build'
 
-		if (!hasCli) return '5-ui-cli'
+		const hasInspect =
+			fsMod.existsSync(pathMod.join(cwd, 'inspect.config.nan0')) ||
+			fsMod.existsSync(pathMod.join(cwd, 'reports')) ||
+			fsMod.existsSync(pathMod.join(cwd, '.audit'))
 
-		const hasChat = fsMod.existsSync(pathMod.join(cwd, 'src/ui/chat')) ||
-			fsMod.existsSync(pathMod.join(cwd, 'src/ui/chat/index.js'))
+		if (!hasInspect) return '06-inspect'
 
-		if (!hasChat) return '6-ui-chat'
-
-		const hasWeb = fsMod.existsSync(pathMod.join(cwd, 'src/ui/web')) ||
-			fsMod.existsSync(pathMod.join(cwd, 'index.html')) ||
-			fsMod.existsSync(pathMod.join(cwd, 'web/index.html'))
-
-		if (!hasWeb) return '7-ui-web'
-
-		const hasMobile = fsMod.existsSync(pathMod.join(cwd, 'src/ui/mobile')) ||
-			fsMod.existsSync(pathMod.join(cwd, 'src/ui/mobile/index.js'))
-
-		if (!hasMobile) return '8-ui-mobile'
-
-		return '9-qa'
+		return '07-sync'
 	}
 }
