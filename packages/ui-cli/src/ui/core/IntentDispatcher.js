@@ -294,24 +294,32 @@ export default class IntentDispatcher {
 		if (level === 'debug') {
 			if (this.adapter?.console?.level !== 'debug') return
 			this.hideActiveProgress()
-			this.adapter.console.debug?.(String(message))
+			process.stderr.write(`${String(message)}\n`)
 			return
 		}
 
 		this.hideActiveProgress()
-		const isRaw = intent.raw || message.includes('compdef') || message.includes('complete -F') || (level === 'info' && !message.includes('\n'))
 
-		if (isRaw) {
-			process.stdout.write(String(message) + '\n')
-		} else {
-			if (level === 'error') {
+		if (intent.type === 'show') {
+			const isRaw =
+				intent.raw ||
+				message.includes('compdef') ||
+				message.includes('complete -F') ||
+				(level === 'info' && !message.includes('\n'))
+
+			if (isRaw) {
+				process.stdout.write(String(message) + '\n')
+			} else if (level === 'error') {
 				this.adapter.console.error(String(message))
 			} else if (level === 'warn') {
 				this.adapter.console.warn(String(message))
 			} else {
 				this.adapter.console.info(String(message))
 			}
+			return
 		}
+
+		process.stderr.write(`${String(message)}\n`)
 	}
 
 	/**
@@ -548,8 +556,8 @@ export default class IntentDispatcher {
 			if (options.stop && options.stop !== 'hide') {
 				const msg = intent.message ? this.adapter.t(intent.message) || intent.message : ''
 				if (msg) {
-					if (options.stop === 'error') this.adapter.console.error(`✖ ${msg}`)
-					else this.adapter.console.info(`✔ ${msg}`)
+					if (options.stop === 'error') process.stderr.write(`✖ ${msg}\n`)
+					else process.stderr.write(`✔ ${msg}\n`)
 				}
 			}
 			return
@@ -617,7 +625,7 @@ export default class IntentDispatcher {
 					} else {
 						this.hideActiveProgress()
 						for (const line of cleanLines) {
-							this.adapter.console.info(`\x1b[90m  | ${line.substring(0, 150)}\x1b[0m`)
+							process.stderr.write(`\x1b[90m  | ${line.substring(0, 150)}\x1b[0m\n`)
 						}
 					}
 				},
@@ -647,7 +655,7 @@ export default class IntentDispatcher {
 
 		const finalStr = indicator.renderToString()
 		this.hideActiveProgress()
-		this.adapter.console.info(finalStr)
+		process.stderr.write(`${finalStr}\n`)
 
 		this.adapter.activeProgresses.delete(id)
 		if (this.adapter.activeProgresses.size === 0) {
@@ -676,7 +684,7 @@ export default class IntentDispatcher {
 		if (this.adapter.activeProgresses) {
 			for (const indicator of this.adapter.activeProgresses.values()) {
 				if (indicator.success) indicator.success()
-				this.adapter.console.info(indicator.renderToString())
+				process.stderr.write(`${indicator.renderToString()}\n`)
 			}
 			this.adapter.activeProgresses.clear()
 		}
