@@ -9,8 +9,6 @@ import AppRegistry from './registry/AppRegistry.js'
 import IntentResolver from './registry/IntentResolver.js'
 import { createT } from '@nan0web/types'
 
-const DB = Object.getPrototypeOf(DBFS)
-
 /**
  * Tiny I18n wrapper for AppRunner to support dynamic vocabulary loading.
  */
@@ -102,8 +100,9 @@ export class AppRunner extends EventEmitter {
 			if (this.db.constructor.name === 'DBFS') {
 				appDb = new DBFS({ cwd: this.cwd, root: '', console: this.db.console })
 			} else {
-				appDb = new DB({ cwd: '.', data: this.db.data, meta: this.db.meta, console: this.db.console })
-				appDb.normalize = (...args) => DB.prototype.normalize.call(appDb, ...args).replace(/^\//, '')
+				const BaseDB = this.db.constructor
+				appDb = new BaseDB({ cwd: '.', data: this.db.data, meta: this.db.meta, console: this.db.console })
+				appDb.normalize = (...args) => BaseDB.prototype.normalize.call(appDb, ...args).replace(/^\//, '')
 			}
 			this.db.mount('@app', appDb)
 		}
@@ -113,8 +112,9 @@ export class AppRunner extends EventEmitter {
 				const appName = this.options.appName || 'nan0web'
 				homeDb = new DBFS({ cwd: (await import('node:os')).homedir(), root: `.${appName}`, console: this.db.console })
 			} else {
-				homeDb = new DB({ cwd: '.', data: this.db.data, meta: this.db.meta, console: this.db.console })
-				homeDb.normalize = (...args) => DB.prototype.normalize.call(homeDb, ...args).replace(/^\//, '')
+				const BaseDB = this.db.constructor
+				homeDb = new BaseDB({ cwd: '.', data: this.db.data, meta: this.db.meta, console: this.db.console })
+				homeDb.normalize = (...args) => BaseDB.prototype.normalize.call(homeDb, ...args).replace(/^\//, '')
 			}
 			this.db.mount('~', homeDb)
 		}
@@ -133,8 +133,9 @@ export class AppRunner extends EventEmitter {
 		]
 		for (const file of configFiles) {
 			try {
-				rawConfig = await this.db.fetch(`@app/${file}`)
-				if (rawConfig) {
+				const candidate = await this.db.fetch(`@app/${file}`)
+				if (candidate && typeof candidate === 'object' && Object.keys(candidate).length > 0) {
+					rawConfig = candidate
 					configPath = `@app/${file}`
 					break
 				}

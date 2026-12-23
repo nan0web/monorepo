@@ -1,4 +1,4 @@
-import { Model } from '@nan0web/types'
+import { NaN0WebConfig as CoreNaN0WebConfig } from '@nan0web/core'
 import { resolveAliases } from '@nan0web/types'
 import { Navigation } from '@nan0web/ui/domain'
 import AppEntryConfig from './AppEntryConfig.js'
@@ -20,7 +20,7 @@ import LogConfig from './LogConfig.js'
  * @property {LogConfig} log Налаштування логування
  * @property {AppEntryConfig[]} apps Масив підключених додатків
  */
-export default class NaN0WebConfig extends Model {
+export default class NaN0WebConfig extends CoreNaN0WebConfig {
 
 	static appName = {
 		alias: 'name',
@@ -87,10 +87,11 @@ export default class NaN0WebConfig extends Model {
 	}
 
 	/**
-	 * @param {Partial<NaN0WebConfig>} [input]
+	 * @param {Partial<NaN0WebConfig>} [data]
+	 * @param {Partial<import('@nan0web/types').ModelOptions>} [options]
 	 */
-	constructor(input = {}) {
-		super(input)
+	constructor(data = {}, options = {}) {
+		super(data, options)
 		/** @type {string} */ this.appName
 		/** @type {string} */ this.dsn
 		/** @type {string} */ this.locale

@@ -1,3 +1,10 @@
+---
+description: Ядро платформи — data-driven runner/SSR-рушій з db.seal() і автоматичним рендерингом із data/.
+category: platform
+status: active
+tags: [platform, core, ssr, data-driven]
+---
+
 # NaN0Web App Engine (Data-Driven UX)
 
 ## 🎯 Основна Ідея (The Core Idea)

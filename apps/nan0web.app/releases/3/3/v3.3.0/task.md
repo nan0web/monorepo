@@ -136,3 +136,9 @@ export class BaseTemplate {
 - Запуск `npm run test:all` (всі інтерфейси).
 - Побудова `nan0web build docs` → перевірка SSR via `nan0web serve docs`.
 - Деплой в staging, тестування Chat та Voice через локальні симулятори.
+
+## Target Files
+- `src/domain/NaN0WebConfig.js`
+- `src/runner.js`
+- `releases/3/3/v3.3.0/task.spec.js`
+- `releases/3/3/v3.3.0/user.md`

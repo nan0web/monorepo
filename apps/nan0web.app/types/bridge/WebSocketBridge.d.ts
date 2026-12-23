@@ -13,7 +13,7 @@ export class WebSocketBridge {
     constructor(runner: import("../runner.js").AppRunner);
     runner: import("../runner.js").AppRunner;
     /** @type {Set<import('ws').WebSocket>} */
-    clients: Set<import("ws").WebSocket>;
+    clients: Set<any>;
     /** @type {WebSocketServer | null} */
     wss: WebSocketServer | null;
     /**
@@ -33,4 +33,3 @@ export class WebSocketBridge {
     #private;
 }
 export default WebSocketBridge;
-import { WebSocketServer } from 'ws';
