@@ -14,9 +14,15 @@ import Console from './Console.js'
  */
 
 /**
+ * @typedef {import('./Console.js').WritableStreamLike} WritableStreamLike
+ */
+
+/**
  * @typedef {Object} LoggerOptions
  * @property {string} [level='info'] - Minimum log level to output (debug|info|warn|error|silent)
  * @property {Console} [console=console] - Console instance to use for output
+ * @property {WritableStreamLike|null} [stdout] - Output stream for user-facing output and terminal control
+ * @property {WritableStreamLike|null} [stderr] - Output stream for diagnostics and progress output
  * @property {boolean} [icons=false] - Whether to show icons
  * @property {boolean} [chromo=false] - Whether to use colors
  * @property {string|boolean} [time=false] - Time format for logs
@@ -50,6 +56,10 @@ export default class Logger {
 	level
 	/** @type {Console} */
 	console
+	/** @type {WritableStreamLike|null} */
+	stdout
+	/** @type {WritableStreamLike|null} */
+	stderr
 	/** @type {boolean} */
 	icons
 	/** @type {boolean} */
@@ -83,6 +93,8 @@ export default class Logger {
 		const {
 			level = 'info',
 			console: consoleInstance = console,
+			stdout = null,
+			stderr = null,
 			icons = false,
 			chromo: chromoOption,
 			time = false,
@@ -100,8 +112,12 @@ export default class Logger {
 			fps, // optional
 		} = options
 
+		const defaultStdout = typeof process !== 'undefined' ? process.stdout : null
+		const defaultStderr = typeof process !== 'undefined' ? process.stderr : null
+		this.stdout = stdout ?? defaultStdout
+		this.stderr = stderr ?? defaultStderr
 		// @ts-ignore
-		this.console = new Console({ console: consoleInstance })
+		this.console = new Console({ console: consoleInstance, stdout, stderr })
 		this.level = level
 		this.icons = Boolean(icons)
 
@@ -136,7 +152,25 @@ export default class Logger {
 
 	/** @returns {boolean} */
 	get isTTY() {
+		if (this.stdout && 'isTTY' in this.stdout) {
+			return Boolean(this.stdout.isTTY)
+		}
 		return Logger.isTTY
+	}
+	/** @returns {boolean} */
+	get errIsTTY() {
+		if (this.stderr && 'isTTY' in this.stderr) {
+			return Boolean(this.stderr.isTTY)
+		}
+		return false
+	}
+	/** @returns {number} */
+	get columns() {
+		return this.getWindowSize()[0]
+	}
+	/** @returns {number} */
+	get rows() {
+		return this.getWindowSize()[1]
 	}
 	/** @returns {boolean} */
 	static get isTTY() {
@@ -735,20 +769,34 @@ export default class Logger {
 	 * @param {string} str
 	 */
 	write(str) {
-		if ('undefined' === typeof process?.stdout?.write) {
+		if (typeof this.stdout?.write !== 'function') {
 			this.console.info(str)
 			return
 		}
-		// Strip ANSI if not TTY
-		if (!process.stdout?.isTTY) {
+		if (!this.stdout.isTTY) {
 			str = Logger.stripANSI(str)
 		}
-		process.stdout?.write(str)
+		this.stdout.write(str)
+	}
+
+	/**
+	 * Write string directly to stderr
+	 * @param {string} str
+	 */
+	writeErr(str) {
+		if (typeof this.stderr?.write !== 'function') {
+			this.console.error(str)
+			return
+		}
+		if (!this.stderr.isTTY) {
+			str = Logger.stripANSI(str)
+		}
+		this.stderr.write(str)
 	}
 
 	/** Clear the entire terminal screen */
 	clear() {
-		if ('undefined' === typeof process?.stdout) {
+		if (typeof this.stdout?.write !== 'function') {
 			return this.console.clear()
 		}
 		this.write('\x1b[2J\x1b[0;0H')
@@ -759,7 +807,7 @@ export default class Logger {
 	 * @param {string} str - String to write before clearing
 	 */
 	clearLine(str = '') {
-		if ('undefined' === typeof process?.stdout) {
+		if (typeof this.stdout?.write !== 'function') {
 			return this.console.clear()
 		}
 		this.write(`${str}\x1b[2K\r`)
@@ -770,11 +818,13 @@ export default class Logger {
 	 * @returns {number[]}
 	 */
 	getWindowSize() {
-		if (typeof process?.stdout?.getWindowSize !== 'function') {
-			return [80, 40]
+		if (typeof this.stdout?.getWindowSize === 'function') {
+			return this.stdout.getWindowSize() || [80, 40]
 		}
-		// @ts-ignore
-		return process.stdout.getWindowSize() || [80, 40]
+		if (typeof this.stdout?.columns === 'number' || typeof this.stdout?.rows === 'number') {
+			return [this.stdout.columns || 80, this.stdout.rows || 40]
+		}
+		return [80, 40]
 	}
 
 	/**

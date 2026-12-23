@@ -1,4 +1,19 @@
 export default LogConsole;
+export type WritableStreamLike = {
+    write: (chunk: string) => any;
+    isTTY?: boolean | undefined;
+    columns?: number | undefined;
+    rows?: number | undefined;
+    getWindowSize?: (() => [number, number]) | undefined;
+};
+/**
+ * @typedef {Object} WritableStreamLike
+ * @property {(chunk: string) => any} write
+ * @property {boolean} [isTTY]
+ * @property {number} [columns]
+ * @property {number} [rows]
+ * @property {() => [number, number]} [getWindowSize]
+ */
 /**
  * A cross-platform Console class that wraps console methods for both Node.js and browsers.
  * Provides a consistent interface for logging across environments and supports streaming to files.
@@ -9,13 +24,21 @@ declare class LogConsole {
      * @param {Object} [options={}] - Console configuration options
      * @param {any} [options.prefix] - The prefix data for every log
      * @param {Console} [options.console=console] - The underlying console instance to wrap
+     * @param {WritableStreamLike|null} [options.stdout=null] - Output stream for info messages
+     * @param {WritableStreamLike|null} [options.stderr=null] - Output stream for debug/log/warn/error messages
      */
     constructor(options?: {
         prefix?: any;
         console?: Console | undefined;
+        stdout?: WritableStreamLike | null | undefined;
+        stderr?: WritableStreamLike | null | undefined;
     });
     /** @type {any} */
     prefix: any;
+    /** @type {WritableStreamLike|null} */
+    stdout: WritableStreamLike | null;
+    /** @type {WritableStreamLike|null} */
+    stderr: WritableStreamLike | null;
     console: Console;
     /**
      * Applies the prefix to arguments if defined
@@ -23,6 +46,13 @@ declare class LogConsole {
      * @returns {any[]}
      */
     _applyPrefix(args: any[]): any[];
+    /**
+     * Writes arguments to an injected stream or falls back to the wrapped console method.
+     * @param {WritableStreamLike|null} stream - Target writable stream
+     * @param {'debug'|'info'|'warn'|'error'|'log'} method - Console fallback method
+     * @param {any[]} args - Arguments to log
+     */
+    _writeTo(stream: WritableStreamLike | null, method: "debug" | "info" | "warn" | "error" | "log", args: any[]): void;
     /**
      * Logs a debug message
      * @param {...any} args - Arguments to log

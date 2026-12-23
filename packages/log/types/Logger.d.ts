@@ -6,9 +6,14 @@
  * @property {boolean} [stripped=false]
  */
 /**
+ * @typedef {import('./Console.js').WritableStreamLike} WritableStreamLike
+ */
+/**
  * @typedef {Object} LoggerOptions
  * @property {string} [level='info'] - Minimum log level to output (debug|info|warn|error|silent)
  * @property {Console} [console=console] - Console instance to use for output
+ * @property {WritableStreamLike|null} [stdout] - Output stream for user-facing output and terminal control
+ * @property {WritableStreamLike|null} [stderr] - Output stream for diagnostics and progress output
  * @property {boolean} [icons=false] - Whether to show icons
  * @property {boolean} [chromo=false] - Whether to use colors
  * @property {string|boolean} [time=false] - Time format for logs
@@ -124,6 +129,10 @@ export default class Logger {
     level: string;
     /** @type {Console} */
     console: Console;
+    /** @type {WritableStreamLike|null} */
+    stdout: WritableStreamLike | null;
+    /** @type {WritableStreamLike|null} */
+    stderr: WritableStreamLike | null;
     /** @type {boolean} */
     icons: boolean;
     /** @type {boolean} */
@@ -149,6 +158,12 @@ export default class Logger {
     currentLevel: any;
     /** @returns {boolean} */
     get isTTY(): boolean;
+    /** @returns {boolean} */
+    get errIsTTY(): boolean;
+    /** @returns {number} */
+    get columns(): number;
+    /** @returns {number} */
+    get rows(): number;
     /**
      * FPS throttle – returns true when throttling is disabled (fps === null)
      * or when enough time has passed.
@@ -278,6 +293,11 @@ export default class Logger {
      * @param {string} str
      */
     write(str: string): void;
+    /**
+     * Write string directly to stderr
+     * @param {string} str
+     */
+    writeErr(str: string): void;
     /** Clear the entire terminal screen */
     clear(): void;
     /**
@@ -324,6 +344,7 @@ export type StyleOptions = {
     bold?: boolean | undefined;
     stripped?: boolean | undefined;
 };
+export type WritableStreamLike = import("./Console.js").WritableStreamLike;
 export type LoggerOptions = {
     /**
      * - Minimum log level to output (debug|info|warn|error|silent)
@@ -333,6 +354,14 @@ export type LoggerOptions = {
      * - Console instance to use for output
      */
     console?: Console | undefined;
+    /**
+     * - Output stream for user-facing output and terminal control
+     */
+    stdout?: import("./Console.js").WritableStreamLike | null | undefined;
+    /**
+     * - Output stream for diagnostics and progress output
+     */
+    stderr?: import("./Console.js").WritableStreamLike | null | undefined;
     /**
      * - Whether to show icons
      */

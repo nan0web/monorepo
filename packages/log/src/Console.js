@@ -1,22 +1,39 @@
 /**
+ * @typedef {Object} WritableStreamLike
+ * @property {(chunk: string) => any} write
+ * @property {boolean} [isTTY]
+ * @property {number} [columns]
+ * @property {number} [rows]
+ * @property {() => [number, number]} [getWindowSize]
+ */
+
+/**
  * A cross-platform Console class that wraps console methods for both Node.js and browsers.
  * Provides a consistent interface for logging across environments and supports streaming to files.
  */
 class LogConsole {
 	/** @type {any} */
 	prefix
+	/** @type {WritableStreamLike|null} */
+	stdout
+	/** @type {WritableStreamLike|null} */
+	stderr
 	/**
 	 * Creates a new Console instance.
 	 * @param {Object} [options={}] - Console configuration options
 	 * @param {any} [options.prefix] - The prefix data for every log
 	 * @param {Console} [options.console=console] - The underlying console instance to wrap
+	 * @param {WritableStreamLike|null} [options.stdout=null] - Output stream for info messages
+	 * @param {WritableStreamLike|null} [options.stderr=null] - Output stream for debug/log/warn/error messages
 	 */
 	constructor(options = {}) {
-		const { console: consoleInstance = console, prefix = '' } = options
+		const { console: consoleInstance = console, prefix = '', stdout = null, stderr = null } = options
 
 		// Use the provided console or fallback to global console
 		this.console = consoleInstance
 		this.prefix = prefix
+		this.stdout = stdout
+		this.stderr = stderr
 
 		// In browser environment, ensure common methods exist
 		if (typeof globalThis !== 'undefined' && /** @type {any} */ (globalThis).window !== undefined) {
@@ -40,11 +57,27 @@ class LogConsole {
 	}
 
 	/**
+	 * Writes arguments to an injected stream or falls back to the wrapped console method.
+	 * @param {WritableStreamLike|null} stream - Target writable stream
+	 * @param {'debug'|'info'|'warn'|'error'|'log'} method - Console fallback method
+	 * @param {any[]} args - Arguments to log
+	 */
+	_writeTo(stream, method, args) {
+		const prefixed = this._applyPrefix(args)
+		if (stream && typeof stream.write === 'function') {
+			const line = prefixed.map((arg) => (typeof arg === 'string' ? arg : String(arg))).join(' ')
+			stream.write(`${line}\n`)
+			return
+		}
+		this.console[method](...prefixed)
+	}
+
+	/**
 	 * Logs a debug message
 	 * @param {...any} args - Arguments to log
 	 */
 	debug(...args) {
-		this.console.debug(...this._applyPrefix(args))
+		this._writeTo(this.stderr, 'debug', args)
 	}
 
 	/**
@@ -52,7 +85,7 @@ class LogConsole {
 	 * @param {...any} args - Arguments to log
 	 */
 	info(...args) {
-		this.console.info(...this._applyPrefix(args))
+		this._writeTo(this.stdout, 'info', args)
 	}
 
 	/**
@@ -60,7 +93,7 @@ class LogConsole {
 	 * @param {...any} args - Arguments to log
 	 */
 	warn(...args) {
-		this.console.warn(...this._applyPrefix(args))
+		this._writeTo(this.stderr, 'warn', args)
 	}
 
 	/**
@@ -68,7 +101,7 @@ class LogConsole {
 	 * @param {...any} args - Arguments to log
 	 */
 	error(...args) {
-		this.console.error(...this._applyPrefix(args))
+		this._writeTo(this.stderr, 'error', args)
 	}
 
 	/**
@@ -76,7 +109,7 @@ class LogConsole {
 	 * @param {...any} args - Arguments to log
 	 */
 	log(...args) {
-		this.console.log(...this._applyPrefix(args))
+		this._writeTo(this.stderr, 'log', args)
 	}
 
 	/**
