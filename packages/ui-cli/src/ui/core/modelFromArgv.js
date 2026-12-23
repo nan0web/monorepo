@@ -68,10 +68,36 @@ export function modelFromArgv(ModelClass, argv = [], appOptions = {}) {
 	extract(ModelClass)
 
 	const normalizedArgv = []
+	/** @type {Record<string, boolean>} */
+	const booleanOverrides = {}
 	for (let i = 0; i < argv.length; i++) {
 		const arg = argv[i]
-		if (arg.startsWith('--') && !arg.includes('=')) {
-			const opt = options[arg.slice(2)]
+		if (arg.startsWith('--no-') && !arg.includes('=')) {
+			const rawName = arg.slice(2)
+			const targetName = arg.slice(5)
+			if (options[rawName]?.type === 'boolean') {
+				booleanOverrides[aliasToKey[rawName] || rawName] = true
+				continue
+			}
+			if (options[targetName]?.type === 'boolean') {
+				booleanOverrides[aliasToKey[targetName] || targetName] = false
+				continue
+			}
+		} else if (arg.startsWith('--') && arg.includes('=')) {
+			const eqIdx = arg.indexOf('=')
+			const name = arg.slice(2, eqIdx)
+			if (options[name]?.type === 'boolean') {
+				const rawVal = arg.slice(eqIdx + 1)
+				booleanOverrides[aliasToKey[name] || name] = rawVal !== 'false' && rawVal !== '0'
+				continue
+			}
+		} else if (arg.startsWith('--') && !arg.includes('=')) {
+			const name = arg.slice(2)
+			const opt = options[name]
+			if (opt?.type === 'boolean') {
+				booleanOverrides[aliasToKey[name] || name] = true
+				continue
+			}
 			if (opt?.type === 'string' && argv[i + 1]?.startsWith('-')) {
 				normalizedArgv.push(`${arg}=true`)
 				continue
@@ -92,6 +118,7 @@ export function modelFromArgv(ModelClass, argv = [], appOptions = {}) {
 			values[key] = values[alias]
 		}
 	}
+	Object.assign(values, booleanOverrides)
 
 	const data = resolvePositionalArgs(/** @type {any} */ (ModelClass), positionals, values)
 	data._argv = argv

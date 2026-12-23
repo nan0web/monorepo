@@ -521,14 +521,14 @@ export default class IntentDispatcher {
 		allOutput += indicatorOutputs.join('\n')
 
 		let currentLines = 0
-		const columns = process.stdout.columns || 80
+		const columns = process.stderr.columns || process.stdout.columns || 80
 
 		for (const part of allOutput.split('\n')) {
 			const len = part.replace(/\x1b\[[0-9;]*m/g, '').length
 			currentLines += Math.max(1, Math.ceil(len / columns))
 		}
 
-		process.stdout.write(clearSeq + allOutput)
+		process.stderr.write(clearSeq + allOutput)
 		this.#lastTotalLines = currentLines
 	}
 
@@ -543,9 +543,9 @@ export default class IntentDispatcher {
 			options.type === 'spinner' ||
 			(intent.value === undefined && intent.total === undefined && options.total === undefined)
 
-		if (!process.stdout.isTTY) {
-			// Pipeline / Non-TTY mode: skip interactive updates, log only stop events
-			if (options.stop) {
+		if (!process.stderr.isTTY) {
+			// Pipeline / Non-TTY mode: skip interactive updates, log only stop events (except hidden)
+			if (options.stop && options.stop !== 'hide') {
 				const msg = intent.message ? this.adapter.t(intent.message) || intent.message : ''
 				if (msg) {
 					if (options.stop === 'error') this.adapter.console.error(`✖ ${msg}`)
@@ -633,6 +633,14 @@ export default class IntentDispatcher {
 	}
 
 	#stopIndicator(id, indicator, options = {}, msg) {
+		if (options.stop === 'hide') {
+			this.hideActiveProgress()
+			this.adapter.activeProgresses.delete(id)
+			if (this.adapter.activeProgresses.size === 0) {
+				this.#stopProgressManager()
+			}
+			return
+		}
 		if (indicator.success && options.stop === 'success') indicator.success(msg)
 		else if (indicator.error && options.stop === 'error') indicator.error(msg)
 		else if (indicator.success) indicator.success(msg) // mark as done
@@ -649,7 +657,7 @@ export default class IntentDispatcher {
 
 	hideActiveProgress() {
 		if (
-			process.stdout.isTTY &&
+			process.stderr.isTTY &&
 			this.adapter.activeProgresses &&
 			this.adapter.activeProgresses.size > 0
 		) {
@@ -658,7 +666,7 @@ export default class IntentDispatcher {
 				clearSeq += `\x1b[${this.#lastTotalLines - 1}A`
 			}
 			clearSeq += '\x1b[J'
-			process.stdout.write(clearSeq)
+			process.stderr.write(clearSeq)
 			this.#lastTotalLines = 0
 		}
 	}
