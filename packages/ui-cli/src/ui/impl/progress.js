@@ -45,6 +45,8 @@ export class ProgressBar {
 
 	/** @type {boolean} Whether to force rendering on a single line by dropping elements if needed */
 	forceOneLine
+	/** @type {boolean} Whether to clear progress bar on completion */
+	clear
 
 	/**
 	 * @param {Object} options
@@ -55,6 +57,8 @@ export class ProgressBar {
 	 * @param {string} [options.format] Format string of the progress bar
 	 * @param {number} [options.columns] Number of columns for the progress bar
 	 * @param {boolean} [options.forceOneLine=false] Force single line output
+	 * @param {boolean} [options.clear=false] Clear progress bar on completion
+	 * @param {boolean} [options.transient=false] Alias for clear
 	 */
 	constructor(options) {
 		this.total = options.total
@@ -66,6 +70,7 @@ export class ProgressBar {
 		this.format = options.format || '{time} {bar} {percent} {count} {title}'
 		this.columns = options.columns || process.stdout.columns || 80
 		this.forceOneLine = options.forceOneLine || false
+		this.clear = Boolean(options.clear || options.transient)
 	}
 
 	/**
@@ -77,6 +82,9 @@ export class ProgressBar {
 		if (current !== undefined) this.current = current
 		if (options.total !== undefined) this.total = options.total
 		if (options.title !== undefined) this.title = options.title
+		if (options.clear !== undefined || options.transient !== undefined) {
+			this.clear = Boolean(options.clear ?? options.transient)
+		}
 	}
 
 	success(msg) {
@@ -114,7 +122,10 @@ export class ProgressBar {
 			.replace('{total}', vars.totalStr)
 			.replace('{elapsed}', vars.elapsedStr)
 			.replace('{eta}', vars.etaStr)
-		return out.replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim()
+		return out
+			.replace(/[ \t]+/g, ' ')
+			.replace(/ *\n */g, '\n')
+			.trim()
 	}
 
 	renderToString() {
@@ -142,22 +153,10 @@ export class ProgressBar {
 			etaStr = this.formatTime(remaining)
 			timeStr = `[${timeStrElapsed} < ${etaStr}]`
 		} else {
-			// Indeterminate mode (pulsing/bouncing bar)
-			const pulseWidth = Math.max(3, Math.floor(this.width / 5))
-			// Pulse moves back and forth
-			const position = Math.floor(elapsed * 10) % (this.width * 2)
-			const p = position >= this.width ? this.width * 2 - position - 1 : position
-
-			const leftEmpty = Math.max(0, p - Math.floor(pulseWidth / 2))
-			const rightEmpty = Math.max(0, this.width - leftEmpty - pulseWidth)
-			const actualPulse = Math.max(0, this.width - leftEmpty - rightEmpty)
-
-			const innerBar =
-				' '.repeat(leftEmpty) +
-				'<=>'.substring(0, actualPulse).padEnd(actualPulse, '=') +
-				' '.repeat(rightEmpty)
-
-			barStr = `[${innerBar}]`
+			// Indeterminate mode: single-character Braille spinner
+			const frames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏']
+			const frameIndex = Math.floor(elapsed * 10) % frames.length
+			barStr = frames[frameIndex]
 			percentStr = ''
 			countStr = `${this.current}`
 			etaStr = '--:--'

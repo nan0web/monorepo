@@ -40,6 +40,8 @@ export class ProgressBar {
      * @param {string} [options.format] Format string of the progress bar
      * @param {number} [options.columns] Number of columns for the progress bar
      * @param {boolean} [options.forceOneLine=false] Force single line output
+     * @param {boolean} [options.clear=false] Clear progress bar on completion
+     * @param {boolean} [options.transient=false] Alias for clear
      */
     constructor(options: {
         total?: number | undefined;
@@ -49,6 +51,8 @@ export class ProgressBar {
         format?: string | undefined;
         columns?: number | undefined;
         forceOneLine?: boolean | undefined;
+        clear?: boolean | undefined;
+        transient?: boolean | undefined;
     });
     /** @type {number|undefined} Raw total value */
     total: number | undefined;
@@ -68,6 +72,8 @@ export class ProgressBar {
     columns: number;
     /** @type {boolean} Whether to force rendering on a single line by dropping elements if needed */
     forceOneLine: boolean;
+    /** @type {boolean} Whether to clear progress bar on completion */
+    clear: boolean;
     /**
      * Update progress.
      * @param {number} current

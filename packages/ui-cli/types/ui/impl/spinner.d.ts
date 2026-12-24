@@ -23,9 +23,11 @@ export class Spinner {
         replacement: string;
     }>;
     /**
-     * @param {Partial<Spinner> | string} [config] Configuration for the spinner
+     * @param {Partial<Spinner> & { transient?: boolean } | string} [config] Configuration for the spinner
      */
-    constructor(config?: Partial<Spinner> | string);
+    constructor(config?: (Partial<Spinner> & {
+        transient?: boolean;
+    }) | string);
     /** @type {string} Message to display next to the spinner */
     message: string;
     /** @type {number} Frames per second */
@@ -42,6 +44,8 @@ export class Spinner {
     columns: number;
     /** @type {boolean} Whether to force rendering on a single line */
     forceOneLine: boolean;
+    /** @type {boolean} Whether to clear spinner on completion */
+    clear: boolean;
     /**
      * Update message.
      * @param {string} message

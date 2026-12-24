@@ -9,6 +9,7 @@ export class ProgressBarModel extends Model {
 	static UI_ERROR = { alias: 'error', default: 'Error' }
 	static initial = { default: 0 }
 	static total = { default: 100 }
+	static clear = { alias: 'transient', default: false, help: 'Clear progress bar on completion.' }
 
 	/**
 	 * @param {Partial<ProgressBarModel> | Record<string, any>} [data] Input model data.
@@ -20,5 +21,6 @@ export class ProgressBarModel extends Model {
 		/** @type {string} Error message. */ this.UI_ERROR
 		/** @type {number} Initial value. */ this.initial
 		/** @type {number} Total value. */ this.total
+		/** @type {boolean} Clear progress bar on completion. */ this.clear
 	}
 }

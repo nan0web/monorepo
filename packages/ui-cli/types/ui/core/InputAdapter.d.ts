@@ -1,4 +1,16 @@
 /**
+ * Filters table-select choices using glob (*, ?) or multi-token substring matching across all columns.
+ * @param {string} input
+ * @param {Array<{ title?: string, value?: any, searchText?: string, isAction?: boolean }>} choices
+ * @returns {Array<any>}
+ */
+export function filterTableChoices(input: string, choices?: Array<{
+    title?: string;
+    value?: any;
+    searchText?: string;
+    isAction?: boolean;
+}>): Array<any>;
+/**
  * @typedef {Object} ConsoleLike
  * @property {(...args: any[]) => void} debug
  * @property {(...args: any[]) => void} log

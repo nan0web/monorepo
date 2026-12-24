@@ -556,8 +556,9 @@ export default class IntentDispatcher {
 			(intent.value === undefined && intent.total === undefined && options.total === undefined)
 
 		if (!process.stderr.isTTY) {
-			// Pipeline / Non-TTY mode: skip interactive updates, log only stop events (except hidden)
-			if (options.stop && options.stop !== 'hide') {
+			// Pipeline / Non-TTY mode: skip interactive updates, log only stop events (except hidden/clear)
+			const shouldClear = options.stop === 'hide' || Boolean(options.clear || options.transient)
+			if (options.stop && (!shouldClear || options.stop === 'error')) {
 				const msg = intent.message ? this.adapter.t(intent.message) || intent.message : ''
 				if (msg) {
 					if (options.stop === 'error') process.stderr.write(`✖ ${msg}\n`)
@@ -645,7 +646,11 @@ export default class IntentDispatcher {
 	}
 
 	#stopIndicator(id, indicator, options = {}, msg) {
-		if (options.stop === 'hide') {
+		const isError = options.stop === 'error'
+		const shouldClear =
+			options.stop === 'hide' ||
+			(!isError && Boolean(options.clear || options.transient || indicator.clear))
+		if (shouldClear) {
 			this.hideActiveProgress()
 			this.adapter.activeProgresses.delete(id)
 			if (this.adapter.activeProgresses.size === 0) {
@@ -687,6 +692,7 @@ export default class IntentDispatcher {
 		this.hideActiveProgress()
 		if (this.adapter.activeProgresses) {
 			for (const indicator of this.adapter.activeProgresses.values()) {
+				if (indicator.clear) continue
 				if (indicator.success) indicator.success()
 				process.stderr.write(`${indicator.renderToString()}\n`)
 			}

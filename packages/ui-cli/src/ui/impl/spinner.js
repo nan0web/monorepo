@@ -44,9 +44,11 @@ export class Spinner {
 	columns
 	/** @type {boolean} Whether to force rendering on a single line */
 	forceOneLine
+	/** @type {boolean} Whether to clear spinner on completion */
+	clear
 
 	/**
-	 * @param {Partial<Spinner> | string} [config] Configuration for the spinner
+	 * @param {Partial<Spinner> & { transient?: boolean } | string} [config] Configuration for the spinner
 	 */
 	constructor(config) {
 		this.#config = typeof config === 'object' ? config : { message: config || '' }
@@ -58,6 +60,7 @@ export class Spinner {
 		this.status = ''
 		this.columns = this.#config.columns || process.stdout.columns || 80
 		this.forceOneLine = this.#config.forceOneLine || false
+		this.clear = Boolean(this.#config.clear || this.#config.transient)
 	}
 
 	/**
@@ -67,6 +70,9 @@ export class Spinner {
 	 */
 	update(message, options = {}) {
 		if (message !== undefined) this.message = message
+		if (options.clear !== undefined || options.transient !== undefined) {
+			this.clear = Boolean(options.clear ?? options.transient)
+		}
 	}
 
 	/**
@@ -123,13 +129,13 @@ export class Spinner {
 
 		const elapsed = (Date.now() - this.startTime) / 1000
 		const timeStr = `[${this.formatTime(elapsed)}]`
-		
+
 		const displayMsg = String(this.message || '').replace(/\r?\n/g, ' ')
 
 		const vars = {
 			frameStr: frame,
 			titleStr: displayMsg,
-			timeStr
+			timeStr,
 		}
 
 		if (this.forceOneLine) {

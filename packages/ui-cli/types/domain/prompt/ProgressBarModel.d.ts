@@ -17,6 +17,11 @@ export class ProgressBarModel extends Model {
     static total: {
         default: number;
     };
+    static clear: {
+        alias: string;
+        default: boolean;
+        help: string;
+    };
     /**
      * @param {Partial<ProgressBarModel> | Record<string, any>} [data] Input model data.
      * @param {object} [options] Options.
@@ -26,5 +31,6 @@ export class ProgressBarModel extends Model {
     /** @type {string} Error message. */ UI_ERROR: string;
     /** @type {number} Initial value. */ initial: number;
     /** @type {number} Total value. */ total: number;
+    /** @type {boolean} Clear progress bar on completion. */ clear: boolean;
 }
 import { Model } from '@nan0web/types';
