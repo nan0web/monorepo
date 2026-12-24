@@ -2,7 +2,7 @@ import { show, ask, result, progress } from '@nan0web/ui'
 import { AiStrategyModel } from '../../strategy/AiStrategyModel.js'
 import { StrictBoundaryInterpreter } from '../../../utils/StrictBoundaryInterpreter.js'
 import { StatsLogger } from '../../../utils/StatsLogger.js'
-import { evaluateValidation, buildValidationCorrectionPrompt, formatValidationSummary, isReadOnlyDiscovery } from '../commands/ValidateCommand.js'
+import { evaluateValidation, buildValidationCorrectionPrompt, formatValidationSummary, formatValidationNote, isReadOnlyDiscovery } from '../commands/ValidateCommand.js'
 import { createSessionStats, recordSessionCall, formatSessionSummary, extractTitleText, saveSessionMeta } from './SessionMeta.js'
 import { presentAnswer } from './AnswerActions.js'
 
@@ -109,8 +109,13 @@ export async function* processInput(session, ctx, UI, inputSchema) {
 	}
 	await session._currentDb.saveDocument('prompt.md', promptText)
 
-	if (ctx.messages.length === 0 || ctx.messages[ctx.messages.length - 1].content !== promptText) {
-		ctx.messages.push({ role: 'user', content: promptText, ts: new Date().toISOString() })
+	let outgoingUserText = promptText
+	if (ctx.pendingValidationNote) {
+		outgoingUserText = `---boundary:@validate---\n${ctx.pendingValidationNote}\n---boundary---\n---boundary:user---\n${promptText}\n---boundary---`
+		ctx.pendingValidationNote = null
+	}
+	if (ctx.messages.length === 0 || ctx.messages[ctx.messages.length - 1].content !== outgoingUserText) {
+		ctx.messages.push({ role: 'user', content: outgoingUserText, ts: new Date().toISOString() })
 	}
 
 	const strategy = await AiStrategyModel.loadFromDb(db)
@@ -185,21 +190,15 @@ export async function* processInput(session, ctx, UI, inputSchema) {
 				if (!isReadOnlyDiscovery(parsed.files) && validation.hallucinationRate > strategy.maxHallucinationRate) {
 					yield show(formatValidationSummary(validation), 'warn')
 					if (strategy.hallucinationAction === 'abort') return result({ ok: false, error: 'hallucination_rate_exceeded', ...validation })
-					if (retriesUsed < maxHallucinationRetries) {
-						const correction = buildValidationCorrectionPrompt(validation)
-						retriesUsed++
-						ctx.messages.push({ role: 'assistant', content: tempAnswer }, { role: 'user', content: correction })
-						continue
-					}
+					if (strategy.hallucinationAction === 'defer') { ctx.pendingValidationNote = formatValidationNote(validation); return tempAnswer }
+					if (retriesUsed < maxHallucinationRetries) { retriesUsed++; ctx.messages.push({ role: 'assistant', content: tempAnswer }, { role: 'user', content: buildValidationCorrectionPrompt(validation) }); continue }
 					break
 				}
 				if (parsed.files.length === 0 && tempAnswer.trim() && (yield* presentAnswer(tempAnswer.trim(), { ...session._, db: session._currentDb })) === 'exit') return false
 				return tempAnswer
 			} catch (/** @type {any} */ err) {
 				const errorDisplay = formatProviderError(err)
-				try {
-					if (session._currentDb) await session._currentDb.saveDocument('error.log', err.stack || errorDisplay)
-				} catch {}
+				try { if (session._currentDb) await session._currentDb.saveDocument('error.log', err.stack || errorDisplay) } catch {}
 				yield show(t(UI.model_failed, { modelId: currentModelId, error: errorDisplay }), 'warn')
 				break
 			}
@@ -207,14 +206,7 @@ export async function* processInput(session, ctx, UI, inputSchema) {
 	}
 
 	yield show(t(UI.no_strategic_cascade), 'error')
-	try {
-		const meta = (await db.loadDocument('@local/current')) ?? {}
-		meta.lastFailed = session.id
-		meta.lastFailedDate = new Date().toISOString()
-		await db.saveDocument('@local/current.nan0', meta)
-	} catch {
-		yield show(t(UI.errorSavingMeta), 'error')
-	}
+	try { const meta = (await db.loadDocument('@local/current')) ?? {}; meta.lastFailed = session.id; meta.lastFailedDate = new Date().toISOString(); await db.saveDocument('@local/current.nan0', meta) } catch { yield show(t(UI.errorSavingMeta), 'error') }
 	session.input = ''
 	return true
 }

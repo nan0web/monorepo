@@ -9,7 +9,11 @@ export class StatsReportModel extends ModelAsApp {
         header: string;
         separator: string;
     };
-    constructor(data?: {}, options?: {});
+    /**
+     * @param {Partial<StatsReportModel>} [data]
+     * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+     */
+    constructor(data?: Partial<StatsReportModel>, options?: Partial<import("@nan0web/ui").ModelAsAppOptions>);
     run(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
 }
 import { ModelAsApp } from '@nan0web/ui';

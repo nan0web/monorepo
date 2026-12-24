@@ -14,7 +14,7 @@ export class SearchCommand extends Command {
 			.split('\n')
 			.map((l) => l.trim())
 			.filter(Boolean)
-		let resultText = `### Command: ${SearchCommand.alias}\n\n`
+		let resultText = `---boundary:@${SearchCommand.alias}---\n`
 
 		const query = lines[0] || ''
 		const searchDir = lines[1] || '.'
@@ -116,6 +116,6 @@ export class SearchCommand extends Command {
 			resultText += 'Error: Empty search query\n'
 		}
 
-		return result(resultText)
+		return result(resultText.trimEnd() + '\n---boundary---')
 	}
 }

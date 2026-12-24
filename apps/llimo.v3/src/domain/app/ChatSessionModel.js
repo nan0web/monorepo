@@ -20,6 +20,12 @@ const looksLikeFilePath = (v) => { const s = String(v || '').trim(); return Bool
 /**
  * ChatSessionModel — thin OLMUI orchestrator delegating to chat/* modules.
  */
+const normalizeSessionData = (data) => {
+	if (!data || typeof data !== 'object') return data
+	const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+	return { ...data, date: data.date || today, ...(data.prompt ? { input: String(data.prompt) } : {}) }
+}
+
 export class ChatSessionModel extends AiModelAsApp {
 	static alias = 'chat'
 	static commands = [GetCommand, LsCommand, SearchCommand, WorkflowCommand, ValidateCommand, HelpCommand]
@@ -98,6 +104,8 @@ export class ChatSessionModel extends AiModelAsApp {
 	static input = { help: 'Initial input prompt or path to file', default: '', type: 'text', positional: true }
 	static prompt = { help: 'Explicit text prompt', alias: 'p', default: '', type: 'string' }
 	static model = { help: 'AI model override for the session', default: '' }
+	static llmLang = { help: 'Language for system prompt sent to LLM (en | uk)', default: 'en', type: 'string' }
+	static lang = { help: 'User language for UI, @title, @error and workflows (defaults to LOCALE/LC_ALL/LANG)', default: () => PromptBuilder.resolveSystemLocale(typeof process !== 'undefined' ? process.env : {}), type: 'string' }
 	static logsPath = { help: 'Absolute path to the directory hosting the chat artifacts', default: '' }
 	static status = { help: 'Current status of the execution: active, ok, failed', default: 'active' }
 	static communication = { help: 'Communication format: boundary', default: 'boundary' }
@@ -118,13 +126,31 @@ export class ChatSessionModel extends AiModelAsApp {
 	 * @param {Partial<import('./AiModelAsApp.js').AiModelAsAppOptions>} [options]
 	 */
 	constructor(data = {}, options = {}) {
-		if (!data.date) {
-			const d = new Date()
-			data.date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-		}
-		super(data, options)
-		/** @type {Map<string, number>} */ this.injectedFiles = new Map()
-		/** @type {Map<string, typeof Command>} */ this.commandsRegistry = new Map()
+		super(normalizeSessionData(data), options)
+		/** @type {Array<typeof Command>} Available chat commands */ this.commands
+		/** @type {string | null} Unique identifier for the chat session */ this.id
+		/** @type {Date | string | null} Date of chat */ this.date
+		/** @type {string} Initial input prompt or path to file */ this.input
+		/** @type {string} Explicit text prompt */ this.prompt
+		/** @type {string} AI model override for the session */ this.model
+		/** @type {string} Language for system prompt sent to LLM */ this.llmLang
+		/** @type {string} User language for UI, @title, @error and workflows */ this.lang
+		/** @type {string} Absolute path to the directory hosting the chat artifacts */ this.logsPath
+		/** @type {string} Current status of the execution */ this.status
+		/** @type {string} Communication format */ this.communication
+		/** @type {string[]} Specific workflows to load */ this.workflow
+		/** @type {boolean} Automatically run tests after file save and retry on failure */ this.autoVerify
+		/** @type {number} Maximum number of auto-verify retry cycles */ this.maxRetries
+		/** @type {boolean} Continue from previous failed or interrupted session */ this.continue
+		/** @type {number} Continue session from message number */ this.from
+		/** @type {boolean} List messages in session and select where to continue from */ this.messages
+		/** @type {string} Message slice filter */ this.msg
+		/** @type {string} Output file path for chat export */ this.out
+		/** @type {string} Output format (md or txt) */ this.format
+		/** @type {boolean} Apply action to all sessions */ this.all
+		/** @type {boolean} Show session logs path and verbose details */ this.verbose
+		/** @type {Map<string, number>} Injected files and their byte sizes */ this.injectedFiles = new Map()
+		/** @type {Map<string, typeof Command>} Registered chat boundary commands */ this.commandsRegistry = new Map()
 		for (const cmd of ChatSessionModel.commands) this.commandsRegistry.set(cmd.alias, cmd)
 		this.statsBaseDir = /** @type {any} */ (options).statsBaseDir
 		this.savedFiles = []
@@ -135,13 +161,13 @@ export class ChatSessionModel extends AiModelAsApp {
 		this._promptBuilder = new PromptBuilder({ ...this._, commands: ChatSessionModel.commands })
 		this._inputPacker = new InputPacker({ db: this._.db, os: this._.os, positionals: this._positionals, injectedFiles: this.injectedFiles })
 		this._testRunner = new TestRunner({ db: this._.db, os: this._.os, positionals: this._positionals })
-		this._explicitPrompt = Boolean(data.prompt); if (data.prompt) this.input = String(data.prompt)
-		const h = resolveChatHistorySubcommand({ input: data.input ?? this.input, _positionals: data._positionals ?? this._positionals, msg: data.msg ?? this.msg, out: data.out ?? this.out, format: data.format ?? this.format, all: data.all ?? this.all })
+		this._explicitPrompt = Boolean(this.prompt)
+		const h = resolveChatHistorySubcommand({ input: this.input, _positionals: this._positionals, msg: this.msg, out: this.out, format: this.format, all: this.all })
 		this._historyCommand = h ? new h.Model(h.subData, options) : null
 	}
 
-	buildSystemPrompt(locale = 'uk') { return this._promptBuilder.buildSystemPrompt(locale, { input: this.input, workflow: this.workflow }) }
-	loadWorkflow(name, locale = 'uk') { return this._promptBuilder.loadWorkflow(name, locale) }
+	buildSystemPrompt(locale = this.llmLang || 'en') { return this._promptBuilder.buildSystemPrompt(locale, { input: this.input, workflow: this.workflow, userLang: this.lang || 'uk' }) }
+	loadWorkflow(name, locale = this.lang || 'uk') { return this._promptBuilder.loadWorkflow(name, locale) }
 	getPlatformRegistry() { return this._promptBuilder.getPlatformRegistry() }
 	resolvePaths(relativePath) { return this._inputPacker.resolvePaths(relativePath) }
 	packInput(input) { this._inputPacker.positionals = this._positionals; return this._inputPacker.packInput(input) }
@@ -228,7 +254,7 @@ export class ChatSessionModel extends AiModelAsApp {
 
 		const current = (await db.loadDocument('@local/current')) ?? {}
 		current.id = this.id || current.id || randomUUID(); current.date = current.date ? new Date(current.date) : new Date()
-		this.id = current.id; this.date = current.date; await db.saveDocument('@local/current.nan0', current)
+		this.id = current.id; this.date = current.date; await db.saveDocument('@local/current', current)
 		this._currentDb = db.mounts.get('@current') || new DBFS({ cwd: chatDb.location(''), root: current.id })
 		const isContinue = Boolean(this.continue || this.from > 0 || this.messages)
 		yield show(t(isContinue ? ChatSessionModel.UI.welcome_continue : ChatSessionModel.UI.welcome, { id: this.id, date: this.date.toLocaleString() }), 'success')
@@ -255,6 +281,10 @@ export class ChatSessionModel extends AiModelAsApp {
 export function applyPatch(original, patchText) { return applyDiffPatch(original, patchText) }
 
 export class VerificationActionModel extends ModelAsApp {
+	/**
+	 * @param {Partial<VerificationActionModel> | Record<string, any>} [data]
+	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+	 */
 	constructor(data = {}, options = {}) { super(data, options); Object.assign(this, { key: data.key, cmd: data.cmd, labelKey: data.labelKey, runningKey: data.runningKey, passedKey: data.passedKey, failedKey: data.failedKey }) }
 	async *run() {
 		const { os, t } = /** @type {any} */ (this._); yield show(t(ChatSessionModel.UI[this.runningKey]), 'info')

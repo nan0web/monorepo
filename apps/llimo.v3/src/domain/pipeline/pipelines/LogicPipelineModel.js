@@ -13,9 +13,13 @@ export class LogicPipelineModel extends ModelAsApp {
 		positional: true,
 	}
 
+	/**
+	 * @param {Partial<LogicPipelineModel>} [data]
+	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+	 */
 	constructor(data = {}, options = {}) {
 		super(data, options)
-		/** @type {string} */ this.task
+		/** @type {string} Input text for logic laws analysis */ this.task
 	}
 
 	async *run() {

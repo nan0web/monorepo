@@ -26,9 +26,10 @@ export class WorkflowCommand extends Command {
 			yield show(t(UI.loading_workflow, { name: wfName }), 'info')
 			const wfContent = await this.chat.loadWorkflow(wfName)
 			if (wfContent) {
+				const wfLocale = this.chat?.locale || this.chat?.lang || 'uk'
 				loadedWorkflows.push({
 					role: 'system',
-					content: `## Workflow: ${wfName}\n\n${wfContent}`,
+					content: `---boundary:@data/${wfLocale}/workflows/${wfName}---\n${wfContent}\n---boundary---`,
 				})
 				yield show(t(UI.workflow_loaded, { name: wfName }), 'success')
 			} else {

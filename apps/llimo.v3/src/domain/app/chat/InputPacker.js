@@ -1,4 +1,22 @@
-import path from 'node:path'
+function posixJoin(dir, name) {
+	const cleanDir = String(dir || '').replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '')
+	const cleanName = String(name || '').replace(/\\/g, '/').replace(/^\/+/, '')
+	if (!cleanDir || cleanDir === '.') return cleanName
+	return `${cleanDir}/${cleanName}`
+}
+
+function posixResolve(base, target) {
+	const cleanTarget = String(target || '').replace(/\\/g, '/')
+	const cleanBase = String(base || '').replace(/\\/g, '/')
+	const raw = cleanTarget.startsWith('/') ? cleanTarget : cleanBase ? `${cleanBase}/${cleanTarget}` : cleanTarget
+	const parts = []
+	for (const seg of raw.split('/')) {
+		if (!seg || seg === '.') continue
+		if (seg === '..') parts.pop()
+		else parts.push(seg)
+	}
+	return (raw.startsWith('/') ? '/' : '') + parts.join('/') || '.'
+}
 
 /**
  * Checks whether a string is a glob pattern rather than plain prose or a question.
@@ -83,9 +101,9 @@ export class InputPacker {
 					const entryPath = entry.uri || entry.path || entry.name
 					if (mm.isMatch(entryPath, pattern)) {
 						matches.push({ path: entryPath, isDb: pattern.startsWith('@') })
-					} else if (mm.isMatch(path.resolve(this.db.cwd || '.', entryPath), pattern)) {
+					} else if (mm.isMatch(posixResolve(this.db.cwd || globalThis.process?.cwd?.() || '.', entryPath), pattern)) {
 						matches.push({
-							path: path.resolve(this.db.cwd || '.', entryPath),
+							path: posixResolve(this.db.cwd || globalThis.process?.cwd?.() || '.', entryPath),
 							isDb: pattern.startsWith('@'),
 						})
 					}
@@ -98,7 +116,7 @@ export class InputPacker {
 			const walk = async (dir) => {
 				const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
 				for (const entry of entries) {
-					const fullPath = path.join(dir, entry.name).replace(/\\/g, '/')
+					const fullPath = posixJoin(dir, entry.name)
 					if (entry.isDirectory()) {
 						if (entry.name !== 'node_modules' && entry.name !== '.git') await walk(fullPath)
 					} else if (mm.isMatch(fullPath, globPattern)) {
@@ -168,9 +186,7 @@ export class InputPacker {
 					const content = await this.readEntry(entry)
 					if (content === null) continue
 					this.injectedFiles.set(entry.path, Buffer.byteLength(content, 'utf8'))
-					const filename = entry.path.split('/').pop() || entry.path
-					const ext = entry.path.split('.').pop() || 'txt'
-					text += `\n\n#### [${filename}](${entry.path})\n\`\`\`${ext}\n${content}\n\`\`\``
+					text += `\n\n---boundary:${entry.path}---\n${content}\n---boundary---`
 				}
 			}
 		}
@@ -207,9 +223,7 @@ export class InputPacker {
 					continue
 				}
 				this.injectedFiles.set(entry.path, Buffer.byteLength(content, 'utf8'))
-				const filename = entry.path.split('/').pop() || entry.path
-				const ext = entry.path.split('.').pop() || 'txt'
-				blocks.push(`#### [${filename}](${entry.path})\n\`\`\`${ext}\n${content}\n\`\`\``)
+				blocks.push(`---boundary:${entry.path}---\n${content}\n---boundary---`)
 			}
 		}
 
@@ -235,9 +249,7 @@ export class InputPacker {
 			const content = await this.readEntry(entry)
 			if (content === null) continue
 			this.injectedFiles.set(entry.path, Buffer.byteLength(content, 'utf8'))
-			const ext = entry.path.split('.').pop() || 'txt'
-			const displayLabel = resolved.length > 1 ? entry.path.split('/').pop() || entry.path : label
-			out.push(`#### [${displayLabel}](${entry.path})`, `\`\`\`${ext}`, content, '```')
+			out.push(`---boundary:${entry.path}---`, content, '---boundary---')
 		}
 		return out.length > 0 ? out : [line]
 	}

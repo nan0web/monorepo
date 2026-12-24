@@ -95,8 +95,12 @@ export class ChatSelectModel extends ModelAsApp {
         type: string;
         positional: boolean;
     };
-    constructor(data?: {}, options?: {});
-    /** @type {string} */ partialId: string;
+    /**
+     * @param {Partial<ChatSelectModel> | Record<string, any>} [data]
+     * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+     */
+    constructor(data?: Partial<ChatSelectModel> | Record<string, any>, options?: Partial<import("@nan0web/ui").ModelAsAppOptions>);
+    /** @type {string} Partial session ID to match */ partialId: string;
     run(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent | import("@nan0web/ui/src/core/Intent.js").AskIntent, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
 }
 /**
@@ -136,11 +140,15 @@ export class ChatShowModel extends ModelAsApp {
         default: string;
         type: string;
     };
-    constructor(data?: {}, options?: {});
-    /** @type {string} */ sessionId: string;
-    /** @type {string} */ msg: string;
-    /** @type {string} */ format: string;
-    /** @type {string} */ out: string;
+    /**
+     * @param {Partial<ChatShowModel> | Record<string, any>} [data]
+     * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+     */
+    constructor(data?: Partial<ChatShowModel> | Record<string, any>, options?: Partial<import("@nan0web/ui").ModelAsAppOptions>);
+    /** @type {string} Session ID (defaults to current) */ sessionId: string;
+    /** @type {string} Message slice specification */ msg: string;
+    /** @type {string} Output format (md or txt) */ format: string;
+    /** @type {string} Output file path (.md or .txt) */ out: string;
     runInteractive(sessionId: any, messages: any, indices: any, t: any): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent | import("@nan0web/ui/src/core/Intent.js").AskIntent, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
     run(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent | import("@nan0web/ui/src/core/Intent.js").AskIntent, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
 }
@@ -170,10 +178,14 @@ export class ChatExportModel extends ModelAsApp {
         default: string;
         type: string;
     };
-    constructor(data?: {}, options?: {});
-    /** @type {string} */ sessionId: string;
-    /** @type {string} */ msg: string;
-    /** @type {string} */ out: string;
+    /**
+     * @param {Partial<ChatExportModel> | Record<string, any>} [data]
+     * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+     */
+    constructor(data?: Partial<ChatExportModel> | Record<string, any>, options?: Partial<import("@nan0web/ui").ModelAsAppOptions>);
+    /** @type {string} Session ID (defaults to current) */ sessionId: string;
+    /** @type {string} Message slice specification */ msg: string;
+    /** @type {string} Output Markdown file path */ out: string;
     run(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
 }
 /**
@@ -210,10 +222,14 @@ export class ChatDeleteModel extends ModelAsApp {
         default: string;
         type: string;
     };
-    constructor(data?: {}, options?: {});
-    /** @type {string} */ sessionId: string;
-    /** @type {boolean} */ all: boolean;
-    /** @type {string} */ confirm: string;
+    /**
+     * @param {Partial<ChatDeleteModel> | Record<string, any>} [data]
+     * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+     */
+    constructor(data?: Partial<ChatDeleteModel> | Record<string, any>, options?: Partial<import("@nan0web/ui").ModelAsAppOptions>);
+    /** @type {string} Session ID or partial match (defaults to current) */ sessionId: string;
+    /** @type {boolean} Delete all chat sessions */ all: boolean;
+    /** @type {string} Confirmation answer to the math challenge */ confirm: string;
     _challenge: any;
     runDeleteAll(chatDb: any, db: any, t: any): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent | import("@nan0web/ui/src/core/Intent.js").AskIntent, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
     run(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent | import("@nan0web/ui/src/core/Intent.js").AskIntent, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;

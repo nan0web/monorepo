@@ -98,7 +98,7 @@ export class AiStrategyModel extends ModelAsApp {
         type: string;
     };
     /**
-     * Resolves display source path for a loaded strategy using db.location() and realpath.
+     * Resolves display source path for a loaded strategy using db.location().
      * @param {any} targetDb
      * @param {string} relPath
      * @returns {string}
@@ -120,19 +120,24 @@ export class AiStrategyModel extends ModelAsApp {
      * @returns {Promise<AiStrategyModel>}
      */
     static loadFromDb(db: any): Promise<AiStrategyModel>;
-    constructor(data?: {}, options?: {});
-    cascadeQueue: any[];
-    budgetLimitUsd: number;
-    timeoutMs: number;
-    failoverLimit: number;
-    retryCount: number;
-    fallbackCodes: any;
-    concurrencyLimit: number;
-    cachingMode: any;
-    maxHallucinationRate: number;
-    hallucinationMaxRetries: number;
-    hallucinationAction: any;
-    skipValidate: boolean;
+    /**
+     * @param {Partial<AiStrategyModel> | Record<string, any>} [data]
+     * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+     */
+    constructor(data?: Partial<AiStrategyModel> | Record<string, any>, options?: Partial<import("@nan0web/ui").ModelAsAppOptions>);
+    /** @type {Record<string, string[]>} Preset strategy queues */ presets: Record<string, string[]>;
+    /** @type {string[]} Priority target queue of models */ cascadeQueue: string[];
+    /** @type {number} Hard cost limit for this execution in USD */ budgetLimitUsd: number;
+    /** @type {number} Response timeout limit per model call in milliseconds */ timeoutMs: number;
+    /** @type {number} Maximum cascade failovers allowed */ failoverLimit: number;
+    /** @type {number} Immediate error retries before next fallback */ retryCount: number;
+    /** @type {string[]} Error codes or triggers for fallback */ fallbackCodes: string[];
+    /** @type {number} Max number of parallel subagents allowed */ concurrencyLimit: number;
+    /** @type {string} Cache resolution mode */ cachingMode: string;
+    /** @type {number} Max allowed Jaccard dissimilarity H_r threshold */ maxHallucinationRate: number;
+    /** @type {number} Retries on the same model when H_r exceeds threshold */ hallucinationMaxRetries: number;
+    /** @type {string} Policy on H_r violation */ hallucinationAction: string;
+    /** @type {boolean} Skip @validate presence check when true */ skipValidate: boolean;
     /**
      * Save strategy configuration to database
      * @param {any} db
@@ -155,7 +160,11 @@ export class StrategyListModel extends ModelAsApp {
         type: string;
         default: boolean;
     };
-    constructor(data?: {}, options?: {});
+    /**
+     * @param {Partial<StrategyListModel> | Record<string, any>} [data]
+     * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+     */
+    constructor(data?: Partial<StrategyListModel> | Record<string, any>, options?: Partial<import("@nan0web/ui").ModelAsAppOptions>);
     /** @type {boolean} Show strategy source and extension guide */ verbose: boolean;
     run(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
 }
@@ -169,8 +178,12 @@ export class StrategyAddModel extends ModelAsApp {
         default: string;
         positional: boolean;
     };
-    constructor(data?: {}, options?: {});
-    /** @type {string} */ model: string;
+    /**
+     * @param {Partial<StrategyAddModel> | Record<string, any>} [data]
+     * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+     */
+    constructor(data?: Partial<StrategyAddModel> | Record<string, any>, options?: Partial<import("@nan0web/ui").ModelAsAppOptions>);
+    /** @type {string} Model ID to add */ model: string;
     run(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent | import("@nan0web/ui/src/core/Intent.js").AskIntent, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
 }
 /**
@@ -183,8 +196,12 @@ export class StrategyRemoveModel extends ModelAsApp {
         default: string;
         positional: boolean;
     };
-    constructor(data?: {}, options?: {});
-    /** @type {string} */ model: string;
+    /**
+     * @param {Partial<StrategyRemoveModel> | Record<string, any>} [data]
+     * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+     */
+    constructor(data?: Partial<StrategyRemoveModel> | Record<string, any>, options?: Partial<import("@nan0web/ui").ModelAsAppOptions>);
+    /** @type {string} Model ID to remove */ model: string;
     run(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent | import("@nan0web/ui/src/core/Intent.js").AskIntent, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
 }
 /**
@@ -203,7 +220,11 @@ export class StrategyEditModel extends ModelAsApp {
         cancelOption: string;
         backOption: string;
     };
-    constructor(data?: {}, options?: {});
+    /**
+     * @param {Partial<StrategyEditModel> | Record<string, any>} [data]
+     * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+     */
+    constructor(data?: Partial<StrategyEditModel> | Record<string, any>, options?: Partial<import("@nan0web/ui").ModelAsAppOptions>);
     pickModel(ai: any, existing?: any[]): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").AskIntent, any, unknown>;
     editItem(idx: any, strategy: any, ai: any): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").AskIntent, void, unknown>;
     run(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent | import("@nan0web/ui/src/core/Intent.js").AskIntent, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
@@ -227,8 +248,12 @@ export class StrategyApp extends ModelAsApp {
         positional: boolean;
         default: typeof StrategyListModel;
     };
-    constructor(data?: {}, options?: {});
-    /** @type {any} */ command: any;
+    /**
+     * @param {Partial<StrategyApp> | Record<string, any>} [data]
+     * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+     */
+    constructor(data?: Partial<StrategyApp> | Record<string, any>, options?: Partial<import("@nan0web/ui").ModelAsAppOptions>);
+    /** @type {any} Strategy subcommand to run */ command: any;
     /** @type {boolean} Show strategy source and extension guide */ verbose: boolean;
     run(): AsyncGenerator<any, any, any>;
 }

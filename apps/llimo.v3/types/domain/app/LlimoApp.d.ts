@@ -35,7 +35,7 @@ export class LlimoApp extends ModelAsApp {
      * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
      */
     constructor(data?: Partial<LlimoApp>, options?: Partial<import("@nan0web/ui").ModelAsAppOptions>);
-    /** @type {any} */ command: any;
+    /** @type {any} Command to execute */ command: any;
     runModels(): AsyncGenerator<any, void, unknown>;
     run(): AsyncGenerator<any, any, any>;
 }

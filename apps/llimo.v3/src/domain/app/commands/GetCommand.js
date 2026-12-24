@@ -15,7 +15,7 @@ export class GetCommand extends Command {
 			.split('\n')
 			.map((l) => l.trim())
 			.filter(Boolean)
-		let resultText = `### Command: ${GetCommand.alias}\n`
+		let resultText = `---boundary:@${GetCommand.alias}---\n`
 
 		for (const pattern of lines) {
 			if (pattern.startsWith('@')) {
@@ -59,6 +59,6 @@ export class GetCommand extends Command {
 			}
 		}
 
-		return result(resultText)
+		return result(resultText.trimEnd() + '\n---boundary---')
 	}
 }

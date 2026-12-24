@@ -1,5 +1,19 @@
-import path from 'node:path'
 import { TapParser } from '@nan0web/test/parsers'
+
+function posixDirname(filePath) {
+	const idx = filePath.lastIndexOf('/')
+	return idx === -1 ? '.' : idx === 0 ? '/' : filePath.slice(0, idx)
+}
+
+function posixBasename(filePath) {
+	const idx = filePath.lastIndexOf('/')
+	return idx === -1 ? filePath : filePath.slice(idx + 1)
+}
+
+function posixJoin(dir, name) {
+	if (!dir || dir === '.') return name
+	return dir.endsWith('/') ? `${dir}${name}` : `${dir}/${name}`
+}
 
 /**
  * TestRunner — shortest-path test execution, runner detection, and TAP/error extraction.
@@ -64,7 +78,8 @@ export class TestRunner {
 		let hasBuildScript = false
 		if (this.db) {
 			try {
-				const pkg = JSON.parse(await this.db.loadDocument('package.json'))
+				const raw = await this.db.loadDocument('package')
+				const pkg = typeof raw === 'string' ? JSON.parse(raw) : raw
 				hasBuildScript = Boolean(pkg?.scripts?.build)
 			} catch {}
 		}
@@ -107,7 +122,7 @@ export class TestRunner {
 				? [file.replace(/\.js$/, '.test.js'), file.replace(/\.js$/, '.spec.js')]
 				: file.endsWith('.py')
 					? [
-							path.join(path.dirname(file), `test_${path.basename(file)}`),
+							posixJoin(posixDirname(file), `test_${posixBasename(file)}`),
 							file.replace(/\.py$/, '_test.py'),
 						]
 					: []
@@ -126,7 +141,7 @@ export class TestRunner {
 	async detectTestRunner() {
 		if (!this.db) return 'node'
 		try {
-			const raw = await this.db.loadDocument('package.json')
+			const raw = await this.db.loadDocument('package')
 			const pkg = typeof raw === 'string' ? JSON.parse(raw) : raw
 			const deps = { ...(pkg.dependencies || {}), ...(pkg.devDependencies || {}) }
 			if (deps.vitest) return 'vitest'

@@ -59,12 +59,16 @@ export class PipelineRunModel extends ModelAsApp {
 		default: true,
 	}
 
+	/**
+	 * @param {Partial<PipelineRunModel>} [data]
+	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+	 */
 	constructor(data = {}, options = {}) {
 		super(data, options)
-		/** @type {string} */ this.name
-		/** @type {string} */ this.task
-		/** @type {boolean} */ this.autoVerify
-		/** @type {string[]} */ this._positionals = data._positionals || []
+		/** @type {string} Pipeline name (e.g. app, logic) */ this.name
+		/** @type {string} Task description or input text for the pipeline */ this.task
+		/** @type {boolean} Enable automatic testing/verification loop */ this.autoVerify
+		/** @type {string[]} Extra positional arguments */ this._positionals = data._positionals || []
 	}
 
 	async *run() {
@@ -87,6 +91,29 @@ export class PipelineRunModel extends ModelAsApp {
 }
 
 /**
+ * Normalizes pipeline command input and extracts extra positional arguments.
+ * @param {Partial<PipelineApp>} [data]
+ * @returns {Partial<PipelineApp>}
+ */
+function normalizePipelineData(data = {}) {
+	const cleanData = /** @type {any} */ ({ ...data })
+
+	if (typeof cleanData.command === 'string' && cleanData.command !== '') {
+		const parts = cleanData.command.trim().split(/\s+/)
+		const firstWord = parts[0]
+		const knownAliases = (PipelineApp.command.options || []).map(o => o.alias).filter(Boolean)
+
+		if (knownAliases.includes(firstWord)) {
+			cleanData.command = firstWord
+			const extraPos = parts.slice(1)
+			cleanData._positionals = [...extraPos, ...(cleanData._positionals || [])]
+		}
+	}
+
+	return cleanData
+}
+
+/**
  * PipelineApp — container command for running AI pipelines.
  */
 export class PipelineApp extends ModelAsApp {
@@ -104,22 +131,12 @@ export class PipelineApp extends ModelAsApp {
 		positional: true,
 	}
 
+	/**
+	 * @param {Partial<PipelineApp>} [data]
+	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+	 */
 	constructor(data = {}, options = {}) {
-		const cleanData = /** @type {any} */ ({ ...data })
-
-		if (typeof cleanData.command === 'string' && cleanData.command !== '') {
-			const parts = cleanData.command.trim().split(/\s+/)
-			const firstWord = parts[0]
-			const knownAliases = (PipelineApp.command.options || []).map(o => o.alias).filter(Boolean)
-
-			if (knownAliases.includes(firstWord)) {
-				cleanData.command = firstWord
-				const extraPos = parts.slice(1)
-				cleanData._positionals = [...extraPos, ...(cleanData._positionals || [])]
-			}
-		}
-
-		super(cleanData, options)
-		/** @type {any} */ this.command
+		super(normalizePipelineData(data), options)
+		/** @type {PipelineListModel | PipelineRunModel} Pipeline subcommand (list, run) */ this.command
 	}
 }

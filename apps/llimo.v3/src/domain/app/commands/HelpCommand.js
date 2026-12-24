@@ -18,12 +18,13 @@ export class HelpCommand extends Command {
 
 		/** @type {Map<string, typeof Command>} */
 		const registry = this.chat?.commandsRegistry || new Map()
-		const lines = ['### Command: help', '']
+		const lines = ['---boundary:@help---']
 
 		if (requested.length === 0) {
 			for (const [alias, Cmd] of registry.entries()) {
 				lines.push(`- ${Cmd.usage || `@${alias}`} — ${Cmd.help || ''}`)
 			}
+			lines.push('---boundary---')
 			return result(lines.join('\n'))
 		}
 
@@ -40,6 +41,6 @@ export class HelpCommand extends Command {
 			lines.push('')
 		}
 
-		return result(lines.join('\n').trim())
+		return result(lines.join('\n').trim() + '\n---boundary---')
 	}
 }

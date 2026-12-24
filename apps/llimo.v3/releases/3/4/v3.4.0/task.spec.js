@@ -14,7 +14,7 @@ describe('@nan0web/llimo.v3 v3.4.0 release contracts', () => {
 		const strategy = new AiStrategyModel()
 		assert.equal(strategy.maxHallucinationRate, 0.05)
 		assert.equal(strategy.hallucinationMaxRetries, 1)
-		assert.equal(strategy.hallucinationAction, 'retry_then_fallback')
+		assert.equal(strategy.hallucinationAction, 'defer')
 		assert.equal(strategy.skipValidate, false)
 	})
 

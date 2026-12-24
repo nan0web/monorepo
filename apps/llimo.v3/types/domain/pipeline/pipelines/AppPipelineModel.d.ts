@@ -14,10 +14,14 @@ export class AppPipelineModel extends ModelAsApp {
         type: string;
         default: boolean;
     };
-    constructor(data?: {}, options?: {});
-    /** @type {string} */ task: string;
-    /** @type {boolean} */ autoVerify: boolean;
-    /** @type {string[]} */ _positionals: string[];
+    /**
+     * @param {Partial<AppPipelineModel>} [data]
+     * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+     */
+    constructor(data?: Partial<AppPipelineModel>, options?: Partial<import("@nan0web/ui").ModelAsAppOptions>);
+    /** @type {string} Task description */ task: string;
+    /** @type {boolean} Auto verify */ autoVerify: boolean;
+    /** @type {string[]} Positional arguments */ _positionals: string[];
     /**
      * @param {string} phase
      * @param {any} db

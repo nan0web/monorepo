@@ -1,0 +1,27 @@
+# nan0web i18n global default vocabulary for llimo.v3 (en)
+
+# LlimoApp
+'llimo.v3: Advanced OLMUI LLM Agent': 'llimo.v3: Advanced OLMUI LLM Agent'
+
+# ChatHistoryCommands
+'Chat DB not injected': 'Chat DB not injected'
+'No chat sessions found.': 'No chat sessions found.'
+'No chat session matches: {query}': 'No chat session matches: {query}'
+'Select chat session:': 'Select chat session:'
+'Selected chat session: {id}': 'Selected chat session: {id}'
+'No chat session specified or currently selected.': 'No chat session specified or currently selected.'
+'No messages found in session: {id}': 'No messages found in session: {id}'
+'Exported {count} message(s) to {out}': 'Exported {count} message(s) to {out}'
+'Select message to expand:': 'Select message to expand:'
+'Done / Close': 'Done / Close'
+'Message view:': 'Message view:'
+'Collapse (back to list)': 'Collapse (back to list)'
+'Close': 'Close'
+'Multiple chat sessions match "{query}". Please specify a more exact ID.': 'Multiple chat sessions match "{query}". Please specify a more exact ID.'
+'Chat history is already empty.': 'Chat history is already empty.'
+'Delete chat session "{id}"?': 'Delete chat session "{id}"?'
+'Delete {count} chat session(s)? Solve {a} + {b} to confirm:': 'Delete {count} chat session(s)? Solve {a} + {b} to confirm:'
+'Cancelled. No chat sessions were deleted.': 'Cancelled. No chat sessions were deleted.'
+'Wrong confirmation answer. No chat sessions were deleted.': 'Wrong confirmation answer. No chat sessions were deleted.'
+'Deleted chat session: {id}': 'Deleted chat session: {id}'
+'Deleted {count} chat session(s) and cleared current session.': 'Deleted {count} chat session(s) and cleared current session.'

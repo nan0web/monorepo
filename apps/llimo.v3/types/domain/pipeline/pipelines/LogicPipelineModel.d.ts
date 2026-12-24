@@ -8,8 +8,12 @@ export class LogicPipelineModel extends ModelAsApp {
         default: string;
         positional: boolean;
     };
-    constructor(data?: {}, options?: {});
-    /** @type {string} */ task: string;
+    /**
+     * @param {Partial<LogicPipelineModel>} [data]
+     * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+     */
+    constructor(data?: Partial<LogicPipelineModel>, options?: Partial<import("@nan0web/ui").ModelAsAppOptions>);
+    /** @type {string} Input text for logic laws analysis */ task: string;
     run(): AsyncGenerator<any, import("@nan0web/ui/src/core/Intent.js").ResultIntent, any>;
 }
 import { ModelAsApp } from '@nan0web/ui';

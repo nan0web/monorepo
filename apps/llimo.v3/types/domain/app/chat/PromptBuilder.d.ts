@@ -3,6 +3,13 @@
  */
 export class PromptBuilder {
     /**
+     * Resolves system locale code (e.g. 'uk', 'en') from environment variables.
+     * Checks LOCALE → LC_ALL → LANG, falling back to 'en'.
+     * @param {Record<string, string | undefined>} [env]
+     * @returns {string}
+     */
+    static resolveSystemLocale(env?: Record<string, string | undefined>): string;
+    /**
      * Builds compact command index strings for <!--TOOLS_LIST--> and <!--TOOLS_MD-->.
      * @param {Array<any>} [commands]
      * @returns {{ toolsList: string, toolsMd: string }}
@@ -61,14 +68,15 @@ export class PromptBuilder {
     detectPhaseFromFs(isNan0Web: boolean): Promise<string>;
     /**
      * Builds the full system prompt from system.md, workflows index, and lazy workflows.
-     * @param {string} [locale='uk']
-     * @param {{ input?: string, workflow?: string | string[], pipeline?: boolean }} [ctx]
+     * @param {string} [locale='en']
+     * @param {{ input?: string, workflow?: string | string[], pipeline?: boolean, userLang?: string }} [ctx]
      * @returns {Promise<string>}
      */
     buildSystemPrompt(locale?: string, ctx?: {
         input?: string;
         workflow?: string | string[];
         pipeline?: boolean;
+        userLang?: string;
     }): Promise<string>;
     /**
      * Collects compact workflow filenames from platform registry and DB.

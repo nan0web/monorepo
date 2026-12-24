@@ -47,11 +47,15 @@ export class AppPipelineModel extends ModelAsApp {
 		default: true,
 	}
 
+	/**
+	 * @param {Partial<AppPipelineModel>} [data]
+	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+	 */
 	constructor(data = {}, options = {}) {
 		super(data, options)
-		/** @type {string} */ this.task
-		/** @type {boolean} */ this.autoVerify
-		/** @type {string[]} */ this._positionals = data.positionals || data._positionals || []
+		/** @type {string} Task description */ this.task
+		/** @type {boolean} Auto verify */ this.autoVerify
+		/** @type {string[]} Positional arguments */ this._positionals = /** @type {any} */ (data).positionals || data._positionals || []
 	}
 
 	/**

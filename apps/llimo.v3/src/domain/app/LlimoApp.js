@@ -63,6 +63,20 @@ function formatLocalColumn(stat) {
 	return `${stat.calls}c/${Math.round(stat.avgHallucinationRate * 100)}%`
 }
 
+function normalizeLlimoData(data) {
+	const cleanData = /** @type {any} */ ({ ...data })
+	if (typeof cleanData.command === 'string' && cleanData.command !== '') {
+		const parts = cleanData.command.trim().split(/\s+/)
+		const firstWord = parts[0]
+		const knownAliases = (LlimoApp.command.options || []).map(o => o.alias).filter(Boolean)
+		if (knownAliases.includes(firstWord)) {
+			cleanData.command = firstWord
+			cleanData._positionals = [...parts.slice(1), ...(cleanData._positionals || [])]
+		}
+	}
+	return cleanData
+}
+
 /**
  * LlimoApp — main domain model as app for llimo.v3
  */
@@ -93,33 +107,18 @@ export class LlimoApp extends ModelAsApp {
 	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
 	 */
 	constructor(data = {}, options = {}) {
-		const cleanData = /** @type {any} */ ({ ...data })
-
-		if (typeof cleanData.command === 'string' && cleanData.command !== '') {
-			const parts = cleanData.command.trim().split(/\s+/)
-			const firstWord = parts[0]
-			const knownAliases = (LlimoApp.command.options || []).map(o => o.alias).filter(Boolean)
-
-			if (knownAliases.includes(firstWord)) {
-				cleanData.command = firstWord
-				const extraPos = parts.slice(1)
-				cleanData._positionals = [...extraPos, ...(cleanData._positionals || [])]
-			}
-		}
-
+		const cleanData = normalizeLlimoData(data)
 		super(cleanData, options)
-		/** @type {any} */ this.command
+		/** @type {any} Command to execute */ this.command
 
-		if (typeof this.command === 'string' && this.command !== '') {
-			const chatData = {
-				...cleanData,
-				input: this.command,
-				_positionals: cleanData._positionals || []
-			}
-			this.command = new ChatSessionModel(chatData, { ...options, parentPath: this._.parentPath })
-		} else if (!this.command) {
-			this.command = new ChatSessionModel(cleanData, { ...options, parentPath: this._.parentPath })
-		}
+		this.command = (typeof this.command === 'string' && this.command !== '') || !this.command
+			? new ChatSessionModel(
+				typeof this.command === 'string' && this.command !== ''
+					? { ...cleanData, input: this.command, _positionals: cleanData._positionals || [] }
+					: cleanData,
+				{ ...options, parentPath: this._.parentPath }
+			)
+			: this.command
 
 		if (this._.db && !this._.db.mounts.has("@chat")) {
 			try {

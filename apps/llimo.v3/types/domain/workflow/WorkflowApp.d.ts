@@ -76,6 +76,6 @@ export class WorkflowApp extends ModelAsApp {
      * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
      */
     constructor(data?: Partial<WorkflowApp>, options?: Partial<import("@nan0web/ui").ModelAsAppOptions>);
-    /** @type {WorkflowListModel | WorkflowShowModel} */ command: WorkflowListModel | WorkflowShowModel;
+    /** @type {WorkflowListModel | WorkflowShowModel} Workflow subcommand (list, show) */ command: WorkflowListModel | WorkflowShowModel;
 }
 import { ModelAsApp } from '@nan0web/ui';

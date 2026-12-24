@@ -21,6 +21,18 @@ export class PromptBuilder {
 	}
 
 	/**
+	 * Resolves system locale code (e.g. 'uk', 'en') from environment variables.
+	 * Checks LOCALE → LC_ALL → LANG, falling back to 'en'.
+	 * @param {Record<string, string | undefined>} [env]
+	 * @returns {string}
+	 */
+	static resolveSystemLocale(env = {}) {
+		const raw = env?.LOCALE || env?.LC_ALL || env?.LANG || ''
+		const match = String(raw).trim().match(/^([a-zA-Z]{2})/)
+		return match ? match[1].toLowerCase() : 'en'
+	}
+
+	/**
 	 * Builds compact command index strings for <!--TOOLS_LIST--> and <!--TOOLS_MD-->.
 	 * @param {Array<any>} [commands]
 	 * @returns {{ toolsList: string, toolsMd: string }}
@@ -59,7 +71,7 @@ export class PromptBuilder {
 	async detectContext(input) {
 		let isNan0Web = false
 		try {
-			const rootPkg = await this.db.loadDocument('package.json', {})
+			const rootPkg = await this.db.loadDocument('package', {})
 			if (rootPkg?.name && (rootPkg.name.startsWith('@nan0web/') || rootPkg.name.startsWith('@industrialbank/'))) isNan0Web = true
 			if ((await this.db.exists('nan0web.nan0')) || (await this.db.exists('project.yaml')) || (await this.db.exists('project.md'))) isNan0Web = true
 		} catch {}
@@ -105,35 +117,39 @@ export class PromptBuilder {
 
 	/**
 	 * Builds the full system prompt from system.md, workflows index, and lazy workflows.
-	 * @param {string} [locale='uk']
-	 * @param {{ input?: string, workflow?: string | string[], pipeline?: boolean }} [ctx]
+	 * @param {string} [locale='en']
+	 * @param {{ input?: string, workflow?: string | string[], pipeline?: boolean, userLang?: string }} [ctx]
 	 * @returns {Promise<string>}
 	 */
-	async buildSystemPrompt(locale = 'uk', ctx = {}) {
+	async buildSystemPrompt(locale = 'en', ctx = {}) {
 		if (!this.db) return ''
+		const userLang = ctx.userLang || locale || 'en'
 		let systemMd = ''
-		try {
-			const loaded = await this.db.loadDocumentAs('.txt', `@data/${locale}/system.md`)
-			if (typeof loaded === 'string') systemMd = loaded
-		} catch {}
+		for (const candidate of [locale, 'en']) {
+			try {
+				const loaded = await this.db.loadDocumentAs('.txt', `@data/${candidate}/system.md`)
+				if (typeof loaded === 'string' && loaded) { systemMd = loaded; break }
+			} catch {}
+		}
 
-		const entries = await this.collectWorkflowIndex(locale)
+		const entries = await this.collectWorkflowIndex(userLang)
 		const index = entries.size > 0 ? Array.from(entries).map((n) => `- ${n}`).join('\n') : ''
 		const { toolsList, toolsMd } = PromptBuilder.buildToolsIndex(this.commands)
 		let prompt = systemMd
 			.replace('<!--WORKFLOWS_INDEX-->', index)
 			.replace('<!--TOOLS_LIST-->', toolsList)
 			.replace('<!--TOOLS_MD-->', toolsMd)
+			.replace(/<!--USER_LANG-->/g, userLang)
 
 		const wfList = await this.resolveWorkflowList(ctx)
 		const loadedWorkflows = []
 		for (const wfName of wfList) {
 			const normalized = wfName.endsWith('.md') ? wfName : `${wfName}.md`
-			const content = await this.loadWorkflow(normalized, locale)
-			if (content) loadedWorkflows.push(`### Workflow: ${normalized}\n${content}`)
+			const content = await this.loadWorkflow(normalized, userLang)
+			if (content) loadedWorkflows.push(`---boundary:@data/${userLang}/workflows/${normalized}---\n${content}\n---boundary---`)
 		}
 		if (loadedWorkflows.length > 0) {
-			prompt += '\n\n## Specific Workflows\n' + loadedWorkflows.join('\n\n')
+			prompt += '\n\n' + loadedWorkflows.join('\n\n')
 		}
 		return prompt
 	}

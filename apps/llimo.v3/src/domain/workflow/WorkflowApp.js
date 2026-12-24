@@ -166,6 +166,6 @@ export class WorkflowApp extends ModelAsApp {
 	 */
 	constructor(data = {}, options = {}) {
 		super(data, options)
-		/** @type {WorkflowListModel | WorkflowShowModel} */ this.command
+		/** @type {WorkflowListModel | WorkflowShowModel} Workflow subcommand (list, show) */ this.command
 	}
 }

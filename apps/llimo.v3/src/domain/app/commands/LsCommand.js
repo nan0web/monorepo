@@ -1,7 +1,25 @@
-import path from 'node:path'
-
 import { result } from '@nan0web/ui'
 import { Command } from './Command.js'
+
+function posixJoin(dir, name) {
+	const cleanDir = String(dir || '').replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '')
+	const cleanName = String(name || '').replace(/\\/g, '/').replace(/^\/+/, '')
+	if (!cleanDir || cleanDir === '.') return cleanName
+	return `${cleanDir}/${cleanName}`
+}
+
+function posixResolve(base, target) {
+	const cleanTarget = String(target || '').replace(/\\/g, '/')
+	const cleanBase = String(base || '').replace(/\\/g, '/')
+	const raw = cleanTarget.startsWith('/') ? cleanTarget : cleanBase ? `${cleanBase}/${cleanTarget}` : cleanTarget
+	const parts = []
+	for (const seg of raw.split('/')) {
+		if (!seg || seg === '.') continue
+		if (seg === '..') parts.pop()
+		else parts.push(seg)
+	}
+	return (raw.startsWith('/') ? '/' : '') + parts.join('/') || '.'
+}
 
 export class LsCommand extends Command {
 	static alias = 'ls'
@@ -18,7 +36,7 @@ export class LsCommand extends Command {
 			.split('\n')
 			.map((l) => l.trim())
 			.filter(Boolean)
-		let resultText = `### Command: ${LsCommand.alias}\n`
+		let resultText = `---boundary:@${LsCommand.alias}---\n`
 
 		for (const dirPath of lines) {
 			resultText += `${dirPath}:\n`
@@ -69,7 +87,7 @@ export class LsCommand extends Command {
 								if (mm.isMatch(entryPath, pattern)) {
 									matches.push(entryPath)
 								} else {
-									const absPath = path.resolve(db.cwd || '.', entryPath)
+									const absPath = posixResolve(db.cwd || globalThis.process?.cwd?.() || '.', entryPath)
 									if (mm.isMatch(absPath, pattern)) {
 										matches.push(absPath)
 									}
@@ -93,7 +111,7 @@ export class LsCommand extends Command {
 								const walk = async (dir) => {
 									const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
 									for (const entry of entries) {
-										const fullPath = path.join(dir, entry.name).replace(/\\/g, '/')
+										const fullPath = posixJoin(dir, entry.name)
 										if (entry.isDirectory()) {
 											if (entry.name !== 'node_modules' && entry.name !== '.git') {
 												await walk(fullPath)
@@ -123,6 +141,6 @@ export class LsCommand extends Command {
 			resultText += '\n'
 		}
 
-		return result(resultText)
+		return result(resultText.trimEnd() + '\n---boundary---')
 	}
 }

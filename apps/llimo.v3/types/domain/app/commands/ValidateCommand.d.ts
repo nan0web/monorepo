@@ -47,6 +47,16 @@ export function evaluateValidation(files: Array<{
     actual: string[];
 };
 /**
+ * Formats a compact deferred @validate note prepended before the next user message.
+ * @param {{ hallucinationRate?: number, missing?: string[], unexpected?: string[] }} report
+ * @returns {string}
+ */
+export function formatValidationNote(report: {
+    hallucinationRate?: number;
+    missing?: string[];
+    unexpected?: string[];
+}): string;
+/**
  * Formats a concise human-readable summary for CLI output when H_r exceeds maxHallucinationRate.
  * @param {{ hallucinationRate: number, missing: string[], unexpected: string[] }} report
  * @returns {string}

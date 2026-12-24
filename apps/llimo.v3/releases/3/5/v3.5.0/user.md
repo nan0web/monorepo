@@ -1,15 +1,43 @@
----
-version: "3.5.0"
-package: "@nan0web/llimo.v3"
-locale: "uk"
-status: "in_progress"
----
+# Журнал рішень та зауважень — v3.5.0
 
-# 📊 User Metrics & Session Journal (v3.5.0)
+## Ітерація 0 — Паспорт релізу (2026-12-24)
 
-## Метрики Виконання
-- **Версія:** `v3.5.0`
-- **Статус:** В роботі (підготовка до чистого OLMUI та узгодження `release-guard`)
+### Спостереження Архітектора (першопричина)
+- У сесії `#2 ← (assistant)` модель заявила у `---boundary:@validate---` команди `@get` і `@ls`, але не емітила самі блоки.
+- Система одразу автоматично відправила `#3 → (user)` з `@validate mismatch` і вимогою перевидати відповідь.
+- У `#4 ← (assistant)` модель знову повернула лише `---boundary:@validate---` з `@ls` та `@get` у зворотному порядку.
 
-## Журнал Рішень та Ітерацій (Append-Only)
-- **2026-12-23:** Зафіксовано `user.md`, `task.spec.js` та секцію `## Target Files` у `task.md` для поточних змін у `ChatSessionModel`, `ChatHistoryCommands`, `InputPacker`, `SessionStreamLoop`, `ValidateCommand`, `PipelineApp` та `AppPipelineModel`.
+### Узгоджені рішення
+1. **Версія:** `v3.5.0` (minor — зміна протоколу запитів і поведінки валідації).
+2. **Формат відкладеної валідації:** не робити авто-ретрай одразу; фіксувати коротку нотатку (`missing:` / `unexpected:`) і додавати до наступного повідомлення у вигляді:
+```text
+---boundary:@validate---
+...
+---boundary---
+---boundary:user---
+...
+---boundary---
+```
+3. **Політика за замовчуванням:** у `AiStrategyModel` не робити авто-ретрай за замовчуванням (`defer`), залишивши стару поведінку (`retry_then_fallback`) опційною.
+4. **Формат воркфлоу:** `---boundary:@data/uk/workflows/code-style.md---` (відповідно для активної локалі).
+5. **Гейт старту:** TDD Red → Green → Refactor запускається **лише після узгодження паспорту релізу Архітектором**.
+
+## Ітерація 1 — Зауваження Архітектора щодо `task.spec.js` (2026-12-24)
+- **Зауваження:** «А чому немає самого spec.js? Я хочу подивитись на тести, я хочу їх зрозуміти. І англійською мовою тести мають бути.»
+- **Причина:** Агент помилково не включив `task.spec.js` до паспорту релізу до узгодження.
+- **Виправлення:** Додано `task.spec.js` (англійською мовою) як невідʼємну частину паспорту релізу `v3.5.0` до будь-яких правок у `src/`.
+
+## Ітерація 2 — `--llm-lang`, `--lang` та оновлення обох `system.md` (2026-12-24)
+- **Рішення Архітектора:**
+  1. Закрити мову виводу в системному промпті: `Write @title and @error reasons in the user's language.`
+  2. Оновити обидва файли `data/en/system.md` і `data/uk/system.md` під новий двосторонній boundary-формат.
+  3. Додати CLI-параметри `--llm-lang` (за замовчуванням `en`) і `--lang` (за замовчуванням `env.LOCALE` / системні налаштування терміналу `LOCALE` → `LC_ALL` → `LANG`).
+  4. Приклад виклику: `llimo -q "What is the LLiMo?" --llm-lang uk --lang en`.
+  5. Команда: «Запускай режисера» (`cocodev-orchestrator.md`).
+
+## Ітерація 3 — Реалізація та верифікаційний гейт (2026-12-24)
+- **TDD Red:** 54 pass / 16 fail (усі 16 у `v3.5.0/task.spec.js`).
+- **Реалізація:** оновлено `ValidateCommand.js`, `AiStrategyModel.js`, `SessionStreamLoop.js`, `InputPacker.js`, `PromptBuilder.js`, `ChatSessionModel.js`, `GetCommand.js`, `LsCommand.js`, `SearchCommand.js`, `HelpCommand.js`, `WorkflowCommand.js`, `data/en/system.md`, `data/uk/system.md`, `package.json` (`3.4.6` → `3.5.0`).
+- **Бюджет токенів:** `data/en/system.md` стиснуто під бюджет `<= 1000` токенів без втрати правил.
+- **LOC:** `SessionStreamLoop.js` збережено у межах `<= 300 LOC` (контракт `v3.3.0`).
+- **Гейт:** `release:spec` (70/70), `test:stories` (3/3), `build` (`tsc`), `inspect` (`nan0inspect domain`) — PASS; добиваємо фінальний `test` (117/118 → 118/118).

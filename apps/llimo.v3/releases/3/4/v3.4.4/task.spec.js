@@ -16,7 +16,7 @@ describe('Release v3.4.4 Contract', () => {
 	it('displays tree indentation for model attempts and retries', async () => {
 		const db = new DB()
 		const localDb = new DB({
-			predefined: [['.agent/strategy', { cascadeQueue: ['m1@p1'], skipValidate: false, hallucinationMaxRetries: 1 }]],
+			predefined: [['.agent/strategy', { cascadeQueue: ['m1@p1'], skipValidate: false, hallucinationAction: 'retry_then_fallback', hallucinationMaxRetries: 1 }]],
 		})
 		const chatDb = new DB({ predefined: [] })
 		db.mount('', localDb)
@@ -212,7 +212,7 @@ describe('Release v3.4.4 Contract', () => {
 
 		const db = new DB()
 		const localDb = new DB({
-			predefined: [['.agent/strategy', { cascadeQueue: ['m1@p1'], skipValidate: false, hallucinationMaxRetries: 1 }]],
+			predefined: [['.agent/strategy', { cascadeQueue: ['m1@p1'], skipValidate: false, hallucinationAction: 'retry_then_fallback', hallucinationMaxRetries: 1 }]],
 		})
 		const chatDb = new DB({ predefined: [] })
 		db.mount('', localDb)

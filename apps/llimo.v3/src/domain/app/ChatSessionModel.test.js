@@ -201,9 +201,9 @@ describe('ChatSessionModel Cascade & Boundary Execution', () => {
 		assert.ok(packed.includes('console.log("A")'))
 		assert.ok(packed.includes('console.log("B")'))
 		assert.ok(packed.includes('console.log("C")'))
-		assert.ok(packed.includes('#### [File A](fileA.js)'))
-		assert.ok(packed.includes('#### [File B](fileB.js)'))
-		assert.ok(packed.includes('#### [fileC.js](fileC.js)'))
+		assert.ok(packed.includes('---boundary:fileA.js---'))
+		assert.ok(packed.includes('---boundary:fileB.js---'))
+		assert.ok(packed.includes('---boundary:fileC.js---'))
 		assert.ok(packed.includes('normal line'))
 	})
 
@@ -257,14 +257,14 @@ describe('ChatSessionModel Cascade & Boundary Execution', () => {
 		}
 
 		const model = new ChatSessionModel(
-			{ workflow: ['wf1', 'wf2'] },
+			{ workflow: ['wf1', 'wf2'], lang: 'uk' },
 			{ db: /** @type {any} */ (mockDb) }
 		)
 		const prompt = await model.buildSystemPrompt('uk')
 
-		assert.ok(prompt.includes('### Workflow: wf1.md'))
+		assert.ok(prompt.includes('---boundary:@data/uk/workflows/wf1.md---'))
 		assert.ok(prompt.includes('uk content'))
-		assert.ok(prompt.includes('### Workflow: wf2.md'))
+		assert.ok(prompt.includes('---boundary:@data/uk/workflows/wf2.md---'))
 		assert.ok(prompt.includes('en content')) // fallback to en
 	})
 
@@ -296,14 +296,14 @@ describe('ChatSessionModel Cascade & Boundary Execution', () => {
 
 		const model = new ChatSessionModel({}, { db: /** @type {any} */ (mockDb) })
 		const compact = await model.buildSystemPrompt('uk')
-		assert.ok(!compact.includes('### Workflow: nan0web.md'))
+		assert.ok(!compact.includes('---boundary:@data/uk/workflows/nan0web.md---'))
 		assert.ok(compact.includes('nan0web.md'))
 
 		const piped = await model._promptBuilder.buildSystemPrompt('uk', { pipeline: true })
-		assert.ok(piped.includes('### Workflow: nan0web.md'))
-		assert.ok(piped.includes('### Workflow: architecture.md'))
-		assert.ok(piped.includes('### Workflow: olm-ui-architecture-core.md'))
-		assert.ok(piped.includes('### Workflow: code-style.md'))
+		assert.ok(piped.includes('---boundary:@data/uk/workflows/nan0web.md---'))
+		assert.ok(piped.includes('---boundary:@data/uk/workflows/architecture.md---'))
+		assert.ok(piped.includes('---boundary:@data/uk/workflows/olm-ui-architecture-core.md---'))
+		assert.ok(piped.includes('---boundary:@data/uk/workflows/code-style.md---'))
 	})
 
 	it('should keep scaffold request prompt compact by default and load scaffold workflows with pipeline flag', async () => {
@@ -335,13 +335,13 @@ describe('ChatSessionModel Cascade & Boundary Execution', () => {
 			{ db: /** @type {any} */ (mockDb) }
 		)
 		const compact = await model.buildSystemPrompt('uk')
-		assert.ok(!compact.includes('### Workflow: init-project.md'))
+		assert.ok(!compact.includes('---boundary:@data/uk/workflows/init-project.md---'))
 		assert.ok(compact.includes('init-project.md'))
 
 		const piped = await model._promptBuilder.buildSystemPrompt('uk', { input: model.input, pipeline: true })
-		assert.ok(piped.includes('### Workflow: init-project.md'))
-		assert.ok(piped.includes('### Workflow: app-pipeline.md'))
-		assert.ok(piped.includes('### Workflow: pipeline-no1-seed.md'))
+		assert.ok(piped.includes('---boundary:@data/uk/workflows/init-project.md---'))
+		assert.ok(piped.includes('---boundary:@data/uk/workflows/app-pipeline.md---'))
+		assert.ok(piped.includes('---boundary:@data/uk/workflows/pipeline-no1-seed.md---'))
 	})
 
 	it('should load workflow file by name', async () => {
@@ -636,13 +636,13 @@ describe('ChatSessionModel Cascade & Boundary Execution', () => {
 		const text = await model.packInput(model.input)
 		
 		// Matches checklist items
-		assert.ok(text.includes('#### [Config](package.json)'))
+		assert.ok(text.includes('---boundary:package.json---'))
 		assert.ok(text.includes('{"name": "test"}'))
-		assert.ok(text.includes('#### [Pipeline](@data/uk/workflows/app-pipeline.md)'))
+		assert.ok(text.includes('---boundary:@data/uk/workflows/app-pipeline.md---'))
 		assert.ok(text.includes('workflow content'))
 
 		// Matches positional items at the end
-		assert.ok(text.includes('#### [tsconfig.json](tsconfig.json)'))
+		assert.ok(text.includes('---boundary:tsconfig.json---'))
 	})
 
 	it('should execute agent commands @ls, @get and @search correctly', async () => {
@@ -680,7 +680,7 @@ describe('ChatSessionModel Cascade & Boundary Execution', () => {
 			content: `@data/uk/workflows\n${utilsDir}`
 		})
 		const lsResult = await runCommand(lsCmd)
-		assert.ok(lsResult.data.includes('### Command: ls'))
+		assert.ok(lsResult.data.includes('---boundary:@ls---'))
 		assert.ok(lsResult.data.includes('@data/uk/workflows/wf1.md'))
 		assert.ok(lsResult.data.includes('- StrictBoundaryInterpreter.js'))
 
@@ -698,7 +698,7 @@ describe('ChatSessionModel Cascade & Boundary Execution', () => {
 			content: '@data/uk/workflows/wf1.md\npackage.json'
 		})
 		const getResult = await runCommand(getCmd)
-		assert.ok(getResult.data.includes('### Command: get'))
+		assert.ok(getResult.data.includes('---boundary:@get---'))
 		assert.ok(getResult.data.includes('wf1 content'))
 		assert.ok(getResult.data.includes('{"name": "test"}'))
 
@@ -1271,7 +1271,7 @@ ok 3 - another successful test
 		assert.strictEqual(streamCalls[1][2].role, 'assistant')
 		assert.ok(streamCalls[1][2].content.includes('---boundary:@ls---'))
 		assert.strictEqual(streamCalls[1][3].role, 'user')
-		assert.ok(streamCalls[1][3].content.includes('### Command: ls'))
+		assert.ok(streamCalls[1][3].content.includes('---boundary:@ls---'))
 
 		// Verify loop was terminated with warning/error
 		const hasTerminated = events.some(e => e.type === 'show' && e.level === 'error' && e.message.includes('Max agent command iterations reached'))

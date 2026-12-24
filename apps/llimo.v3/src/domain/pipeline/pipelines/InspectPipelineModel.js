@@ -16,9 +16,13 @@ export class InspectPipelineModel extends ModelAsApp {
 		default: 'architecture',
 	}
 
+	/**
+	 * @param {Partial<InspectPipelineModel>} [data]
+	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+	 */
 	constructor(data = {}, options = {}) {
 		super(data, options)
-		/** @type {string | string[]} */ this.auditors
+		/** @type {string | string[]} Comma-separated list of auditor aliases */ this.auditors
 	}
 
 	async *run() {

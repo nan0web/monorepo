@@ -14,6 +14,10 @@ export class StatsReportModel extends ModelAsApp {
 		separator: '---|---|---|---|---|---|---|---',
 	}
 
+	/**
+	 * @param {Partial<StatsReportModel>} [data]
+	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+	 */
 	constructor(data = {}, options = {}) {
 		super(data, options)
 	}

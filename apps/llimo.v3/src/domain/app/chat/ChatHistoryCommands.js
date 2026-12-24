@@ -390,9 +390,13 @@ export class ChatSelectModel extends ModelAsApp {
 	}
 	static partialId = { help: 'Partial session ID to match', default: '', type: 'string', positional: true }
 
+	/**
+	 * @param {Partial<ChatSelectModel> | Record<string, any>} [data]
+	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+	 */
 	constructor(data = {}, options = {}) {
 		super(data, options)
-		/** @type {string} */ this.partialId
+		/** @type {string} Partial session ID to match */ this.partialId
 	}
 
 	async *run() {
@@ -448,12 +452,16 @@ export class ChatShowModel extends ModelAsApp {
 	static format = { help: 'Output format: md or txt', default: '', type: 'string' }
 	static out = { help: 'Output file path (.md or .txt)', default: '', type: 'string' }
 
+	/**
+	 * @param {Partial<ChatShowModel> | Record<string, any>} [data]
+	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+	 */
 	constructor(data = {}, options = {}) {
 		super(data, options)
-		/** @type {string} */ this.sessionId
-		/** @type {string} */ this.msg
-		/** @type {string} */ this.format
-		/** @type {string} */ this.out
+		/** @type {string} Session ID (defaults to current) */ this.sessionId
+		/** @type {string} Message slice specification */ this.msg
+		/** @type {string} Output format (md or txt) */ this.format
+		/** @type {string} Output file path (.md or .txt) */ this.out
 	}
 
 	async *runInteractive(sessionId, messages, indices, t) {
@@ -558,11 +566,15 @@ export class ChatExportModel extends ModelAsApp {
 	static msg = { help: MESSAGE_SLICE_HELP, default: '', type: 'string' }
 	static out = { help: 'Output Markdown file path', default: '', type: 'string' }
 
+	/**
+	 * @param {Partial<ChatExportModel> | Record<string, any>} [data]
+	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+	 */
 	constructor(data = {}, options = {}) {
 		super(data, options)
-		/** @type {string} */ this.sessionId
-		/** @type {string} */ this.msg
-		/** @type {string} */ this.out
+		/** @type {string} Session ID (defaults to current) */ this.sessionId
+		/** @type {string} Message slice specification */ this.msg
+		/** @type {string} Output Markdown file path */ this.out
 	}
 
 	async *run() {
@@ -614,12 +626,16 @@ export class ChatDeleteModel extends ModelAsApp {
 	static all = { help: 'Delete all chat sessions', type: 'boolean', default: false }
 	static confirm = { help: 'Confirmation answer to the math challenge', default: '', type: 'string' }
 
+	/**
+	 * @param {Partial<ChatDeleteModel> | Record<string, any>} [data]
+	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+	 */
 	constructor(data = {}, options = {}) {
 		super(data, options)
-		/** @type {string} */ this.sessionId
-		/** @type {boolean} */ this.all
-		/** @type {string} */ this.confirm
-		this._challenge = options.challenge || null
+		/** @type {string} Session ID or partial match (defaults to current) */ this.sessionId
+		/** @type {boolean} Delete all chat sessions */ this.all
+		/** @type {string} Confirmation answer to the math challenge */ this.confirm
+		this._challenge = /** @type {any} */ (options).challenge || null
 	}
 
 	async *runDeleteAll(chatDb, db, t) {

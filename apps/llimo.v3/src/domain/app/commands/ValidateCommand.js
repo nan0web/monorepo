@@ -90,6 +90,18 @@ export function evaluateValidation(files, skipValidate = false) {
 }
 
 /**
+ * Formats a compact deferred @validate note prepended before the next user message.
+ * @param {{ hallucinationRate?: number, missing?: string[], unexpected?: string[] }} report
+ * @returns {string}
+ */
+export function formatValidationNote(report) {
+	const parts = []
+	if (Array.isArray(report?.missing) && report.missing.length > 0) parts.push(`missing: ${report.missing.join(', ')}`)
+	if (Array.isArray(report?.unexpected) && report.unexpected.length > 0) parts.push(`unexpected: ${report.unexpected.join(', ')}`)
+	return parts.join('\n')
+}
+
+/**
  * Formats a concise human-readable summary for CLI output when H_r exceeds maxHallucinationRate.
  * @param {{ hallucinationRate: number, missing: string[], unexpected: string[] }} report
  * @returns {string}

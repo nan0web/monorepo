@@ -1,5 +1,3 @@
-import os from 'node:os'
-import fs from 'node:fs'
 import { ModelAsApp, show, result, ask } from '@nan0web/ui'
 import DBFS from '@nan0web/db-fs'
 
@@ -119,8 +117,8 @@ export class AiStrategyModel extends ModelAsApp {
 	}
 
 	static hallucinationAction = {
-		help: 'Policy on H_r violation: retry_then_fallback | skip_to_next | abort',
-		default: 'retry_then_fallback',
+		help: 'Policy on H_r violation: defer | retry_then_fallback | skip_to_next | abort',
+		default: 'defer',
 		type: 'string'
 	}
 
@@ -130,36 +128,36 @@ export class AiStrategyModel extends ModelAsApp {
 		type: 'boolean'
 	}
 
+	/**
+	 * @param {Partial<AiStrategyModel> | Record<string, any>} [data]
+	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+	 */
 	constructor(data = {}, options = {}) {
 		super(data, options)
-		this.cascadeQueue = data.cascadeQueue ? [...data.cascadeQueue] : [...AiStrategyModel.cascadeQueue.default]
-		this.budgetLimitUsd = Number(data.budgetLimitUsd ?? AiStrategyModel.budgetLimitUsd.default)
-		this.timeoutMs = Number(data.timeoutMs ?? AiStrategyModel.timeoutMs.default)
-		this.failoverLimit = Number(data.failoverLimit ?? AiStrategyModel.failoverLimit.default)
-		this.retryCount = Number(data.retryCount ?? AiStrategyModel.retryCount.default)
-		this.fallbackCodes = data.fallbackCodes ?? AiStrategyModel.fallbackCodes.default
-		this.concurrencyLimit = Number(data.concurrencyLimit ?? AiStrategyModel.concurrencyLimit.default)
-		this.cachingMode = data.cachingMode ?? AiStrategyModel.cachingMode.default
-		this.maxHallucinationRate = Number(data.maxHallucinationRate ?? AiStrategyModel.maxHallucinationRate.default)
-		this.hallucinationMaxRetries = Number(data.hallucinationMaxRetries ?? AiStrategyModel.hallucinationMaxRetries.default)
-		this.hallucinationAction = data.hallucinationAction ?? AiStrategyModel.hallucinationAction.default
-		this.skipValidate = Boolean(data.skipValidate ?? AiStrategyModel.skipValidate.default)
+		/** @type {Record<string, string[]>} Preset strategy queues */ this.presets
+		/** @type {string[]} Priority target queue of models */ this.cascadeQueue = [...(this.cascadeQueue || [])]
+		/** @type {number} Hard cost limit for this execution in USD */ this.budgetLimitUsd
+		/** @type {number} Response timeout limit per model call in milliseconds */ this.timeoutMs
+		/** @type {number} Maximum cascade failovers allowed */ this.failoverLimit
+		/** @type {number} Immediate error retries before next fallback */ this.retryCount
+		/** @type {string[]} Error codes or triggers for fallback */ this.fallbackCodes = [...(this.fallbackCodes || [])]
+		/** @type {number} Max number of parallel subagents allowed */ this.concurrencyLimit
+		/** @type {string} Cache resolution mode */ this.cachingMode
+		/** @type {number} Max allowed Jaccard dissimilarity H_r threshold */ this.maxHallucinationRate
+		/** @type {number} Retries on the same model when H_r exceeds threshold */ this.hallucinationMaxRetries
+		/** @type {string} Policy on H_r violation */ this.hallucinationAction
+		/** @type {boolean} Skip @validate presence check when true */ this.skipValidate
 	}
 
 	/**
-	 * Resolves display source path for a loaded strategy using db.location() and realpath.
+	 * Resolves display source path for a loaded strategy using db.location().
 	 * @param {any} targetDb
 	 * @param {string} relPath
 	 * @returns {string}
 	 */
 	static resolveSourcePath(targetDb, relPath) {
 		if (!targetDb || typeof targetDb.location !== 'function') return relPath
-		const loc = targetDb.location(relPath)
-		try {
-			return fs.realpathSync(loc)
-		} catch {
-			return loc || relPath
-		}
+		return targetDb.location(relPath) || relPath
 	}
 
 	/**
@@ -183,15 +181,23 @@ export class AiStrategyModel extends ModelAsApp {
 			}
 			candidates.push({ db, isLocal: true })
 		}
-		if (process.env.NODE_ENV !== 'test') {
-			candidates.push({ db: new DBFS({ root: os.homedir() }), isLocal: false })
+		const homeDir = process.env.HOME || process.env.USERPROFILE
+		if (homeDir && process.env.NODE_ENV !== 'test') {
+			candidates.push({ db: new DBFS({ root: homeDir }), isLocal: false })
 		}
 
 		for (const candidate of candidates) {
 			try {
 				const raw = await candidate.db.fetch(relPath)
 				if (raw && typeof raw === 'object') {
-					const source = AiStrategyModel.resolveSourcePath(candidate.db, relPath)
+					const loc = AiStrategyModel.resolveSourcePath(candidate.db, relPath)
+					let source = loc
+					if (loc && loc !== relPath) {
+						try {
+							const { realpath } = await import('node:fs/promises')
+							source = await realpath(loc)
+						} catch {}
+					}
 					return { strategy: new AiStrategyModel(raw), source, isLocal: candidate.isLocal }
 				}
 			} catch {}
@@ -252,6 +258,10 @@ export class StrategyListModel extends ModelAsApp {
 		default: false,
 	}
 
+	/**
+	 * @param {Partial<StrategyListModel> | Record<string, any>} [data]
+	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+	 */
 	constructor(data = {}, options = {}) {
 		super(data, options)
 		/** @type {boolean} Show strategy source and extension guide */ this.verbose
@@ -299,9 +309,13 @@ export class StrategyAddModel extends ModelAsApp {
 		positional: true,
 	}
 
+	/**
+	 * @param {Partial<StrategyAddModel> | Record<string, any>} [data]
+	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+	 */
 	constructor(data = {}, options = {}) {
 		super(data, options)
-		/** @type {string} */ this.model = data.model || ''
+		/** @type {string} Model ID to add */ this.model
 	}
 
 	async *run() {
@@ -335,9 +349,13 @@ export class StrategyRemoveModel extends ModelAsApp {
 		positional: true,
 	}
 
+	/**
+	 * @param {Partial<StrategyRemoveModel> | Record<string, any>} [data]
+	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+	 */
 	constructor(data = {}, options = {}) {
 		super(data, options)
-		/** @type {string} */ this.model = data.model || ''
+		/** @type {string} Model ID to remove */ this.model
 	}
 
 	async *run() {
@@ -385,6 +403,10 @@ export class StrategyEditModel extends ModelAsApp {
 		backOption: '← Back',
 	}
 
+	/**
+	 * @param {Partial<StrategyEditModel> | Record<string, any>} [data]
+	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+	 */
 	constructor(data = {}, options = {}) {
 		super(data, options)
 	}
@@ -492,9 +514,13 @@ export class StrategyApp extends ModelAsApp {
 		default: StrategyListModel,
 	}
 
+	/**
+	 * @param {Partial<StrategyApp> | Record<string, any>} [data]
+	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+	 */
 	constructor(data = {}, options = {}) {
 		super(data, options)
-		/** @type {any} */ this.command
+		/** @type {any} Strategy subcommand to run */ this.command
 		/** @type {boolean} Show strategy source and extension guide */ this.verbose
 		if (this.command instanceof StrategyListModel && this.verbose && !this.command.verbose) {
 			this.command.verbose = true

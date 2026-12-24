@@ -1,7 +1,4 @@
 export function applyPatch(original: any, patchText: any): string;
-/**
- * ChatSessionModel — thin OLMUI orchestrator delegating to chat/* modules.
- */
 export class ChatSessionModel extends AiModelAsApp {
     static alias: string;
     static commands: (typeof GetCommand)[];
@@ -100,6 +97,16 @@ export class ChatSessionModel extends AiModelAsApp {
         help: string;
         default: string;
     };
+    static llmLang: {
+        help: string;
+        default: string;
+        type: string;
+    };
+    static lang: {
+        help: string;
+        default: () => string;
+        type: string;
+    };
     static logsPath: {
         help: string;
         default: string;
@@ -180,8 +187,30 @@ export class ChatSessionModel extends AiModelAsApp {
      * @param {Partial<import('./AiModelAsApp.js').AiModelAsAppOptions>} [options]
      */
     constructor(data?: Partial<ChatSessionModel> | Record<string, any>, options?: Partial<import("./AiModelAsApp.js").AiModelAsAppOptions>);
-    /** @type {Map<string, number>} */ injectedFiles: Map<string, number>;
-    /** @type {Map<string, typeof Command>} */ commandsRegistry: Map<string, typeof Command>;
+    /** @type {Array<typeof Command>} Available chat commands */ commands: Array<typeof Command>;
+    /** @type {string | null} Unique identifier for the chat session */ id: string | null;
+    /** @type {Date | string | null} Date of chat */ date: Date | string | null;
+    /** @type {string} Initial input prompt or path to file */ input: string;
+    /** @type {string} Explicit text prompt */ prompt: string;
+    /** @type {string} AI model override for the session */ model: string;
+    /** @type {string} Language for system prompt sent to LLM */ llmLang: string;
+    /** @type {string} User language for UI, @title, @error and workflows */ lang: string;
+    /** @type {string} Absolute path to the directory hosting the chat artifacts */ logsPath: string;
+    /** @type {string} Current status of the execution */ status: string;
+    /** @type {string} Communication format */ communication: string;
+    /** @type {string[]} Specific workflows to load */ workflow: string[];
+    /** @type {boolean} Automatically run tests after file save and retry on failure */ autoVerify: boolean;
+    /** @type {number} Maximum number of auto-verify retry cycles */ maxRetries: number;
+    /** @type {boolean} Continue from previous failed or interrupted session */ continue: boolean;
+    /** @type {number} Continue session from message number */ from: number;
+    /** @type {boolean} List messages in session and select where to continue from */ messages: boolean;
+    /** @type {string} Message slice filter */ msg: string;
+    /** @type {string} Output file path for chat export */ out: string;
+    /** @type {string} Output format (md or txt) */ format: string;
+    /** @type {boolean} Apply action to all sessions */ all: boolean;
+    /** @type {boolean} Show session logs path and verbose details */ verbose: boolean;
+    /** @type {Map<string, number>} Injected files and their byte sizes */ injectedFiles: Map<string, number>;
+    /** @type {Map<string, typeof Command>} Registered chat boundary commands */ commandsRegistry: Map<string, typeof Command>;
     statsBaseDir: any;
     savedFiles: any[];
     _currentModelIndex: number;
@@ -192,7 +221,6 @@ export class ChatSessionModel extends AiModelAsApp {
     _inputPacker: InputPacker;
     _testRunner: TestRunner;
     _explicitPrompt: boolean;
-    input: any;
     _historyCommand: ModelAsApp | null;
     buildSystemPrompt(locale?: string): Promise<string>;
     loadWorkflow(name: any, locale?: string): Promise<string>;
@@ -227,15 +255,16 @@ export class ChatSessionModel extends AiModelAsApp {
     processRequests(parsed: any, modifiedFiles: any, ctx: any): AsyncGenerator<any, boolean | import("@nan0web/ui/src/core/Intent.js").ResultIntent, any>;
     resetTddState(): void;
     runAutoVerify(modifiedFiles: any, ctx: any): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent, "continue" | "break", unknown>;
-    maxRetries: number | undefined;
     runVerificationMenu(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent | import("@nan0web/ui/src/core/Intent.js").AskIntent, void, unknown>;
     run(): AsyncGenerator<any, any, any>;
-    id: any;
-    date: any;
     _currentDb: any;
 }
 export class VerificationActionModel extends ModelAsApp {
-    constructor(data?: {}, options?: {});
+    /**
+     * @param {Partial<VerificationActionModel> | Record<string, any>} [data]
+     * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
+     */
+    constructor(data?: Partial<VerificationActionModel> | Record<string, any>, options?: Partial<import("@nan0web/ui").ModelAsAppOptions>);
     run(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
     formatOneLineSummary(text: any): any;
 }
