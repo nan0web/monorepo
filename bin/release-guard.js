@@ -23,7 +23,21 @@ export function parseVersion(name) {
 }
 
 /**
- * Find the latest release directory under <pkgDir>/releases/X/Y/vX.Y.Z
+ * Check whether a release directory's task.md frontmatter marks it as draft.
+ * @param {string} verDir
+ * @returns {boolean}
+ */
+function isDraftRelease(verDir) {
+	const taskMdPath = path.join(verDir, 'task.md')
+	if (!fs.existsSync(taskMdPath)) return false
+	const content = fs.readFileSync(taskMdPath, 'utf8')
+	const fm = content.match(/^---\r?\n([\s\S]*?)\r?\n---/)
+	if (!fm) return false
+	return /^\s*status\s*:\s*["']?draft["']?\s*$/mi.test(fm[1])
+}
+
+/**
+ * Find the latest non-draft release directory under <pkgDir>/releases/X/Y/vX.Y.Z
  * @param {string} pkgDir
  * @returns {string | null}
  */
@@ -45,6 +59,7 @@ export function findLatestReleaseDir(pkgDir) {
 				if (!fs.statSync(verDir).isDirectory()) continue
 				const ver = parseVersion(verName)
 				if (!ver) continue
+				if (isDraftRelease(verDir)) continue
 				if (
 					ver[0] > bestVer[0] ||
 					(ver[0] === bestVer[0] && ver[1] > bestVer[1]) ||

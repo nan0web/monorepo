@@ -37,6 +37,7 @@
     "release:serve": "node packages/release/bin/serve.js",
     "release:spec": "node --test releases/**/**/*.spec.js",
     "release:guard": "node bin/release-guard.js",
+    "test:release-guard": "node --test bin/release-guard.test.js",
     "release:validate": "nan0inspect release --non-interactive",
     "snippet": "node bin/snippet.js",
     "test:snippets": "node --test bin/snippet.test.js",
