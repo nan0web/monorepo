@@ -39,12 +39,14 @@ Targeted edit (`SEARCH/REPLACE`, unique match):
 >>>>>>> REPLACE
 ---boundary---
 
-Command call (bare alias in header, args in body):
+Command call (bare alias in header, args in body; `@ls` is multiline — group all dirs/globs in one block, one per line):
 ---boundary:@ls---
+.
 src
+src/**/*.js
 ---boundary---
 
-Chat title (first reply or topic change; pick icon from `AGENTS.md` `## Категорізація title` if present):
+Chat title (emit on first reply even with read-only commands, or on topic change; exempt from `@validate`; pick icon from `AGENTS.md` `## Категорізація title` if present):
 ---boundary:@title---
 🔒 Short topic title
 ---boundary---

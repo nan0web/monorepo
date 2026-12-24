@@ -7,6 +7,7 @@ export function loadSessionHistory(sessionDb: any): Promise<{
 }[]>;
 /** Appends a trace event to session_trace.jsonl. */
 export function logTrace(currentDb: any, event: any): Promise<void>;
+export function deduplicateLsTargets(targets?: any[]): string[];
 /** Gathers user input, builds messages, and streams a valid boundary response across the model queue. */
 export function processInput(session: any, ctx: any, UI: any, inputSchema: any): AsyncGenerator<any, string | boolean | import("@nan0web/ui/src/core/Intent.js").ResultIntent, any>;
 /** Processes agent commands (@ls, @get, @search, @workflow) and @bash blocks. */

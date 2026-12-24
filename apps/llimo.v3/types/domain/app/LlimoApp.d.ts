@@ -1,22 +1,4 @@
 /**
- * Computes privacy score (0–10) for an AI provider.
- * @param {string} provider
- * @returns {number}
- */
-export function resolvePrivacyScore(provider: string): number;
-/**
- * Aggregates canonical stats.jsonl records by `${modelId}@${provider}`.
- * @param {Array<Record<string, any>>} records
- * @returns {Map<string, { calls: number, totalTokens: number, avgSpeed: number, avgHallucinationRate: number, cost: number }>}
- */
-export function aggregateLocalStats(records?: Array<Record<string, any>>): Map<string, {
-    calls: number;
-    totalTokens: number;
-    avgSpeed: number;
-    avgHallucinationRate: number;
-    cost: number;
-}>;
-/**
  * LlimoApp — main domain model as app for llimo.v3
  */
 export class LlimoApp extends ModelAsApp {
@@ -39,6 +21,9 @@ export class LlimoApp extends ModelAsApp {
     runModels(): AsyncGenerator<any, void, unknown>;
     run(): AsyncGenerator<any, any, any>;
 }
+import { resolvePrivacyScore } from '../../utils/ModelMetrics.js';
+import { aggregateLocalStats } from '../../utils/ModelMetrics.js';
+import { formatLocalColumn } from '../../utils/ModelMetrics.js';
 import { ModelAsApp } from '@nan0web/ui';
 import { StrategyApp } from '../strategy/AiStrategyModel.js';
 import { ChatSessionModel } from './ChatSessionModel.js';
@@ -48,3 +33,4 @@ import InspectorApp from '@nan0web/inspect/ui/cli';
 import { PipelineApp } from '../pipeline/PipelineApp.js';
 import { ModelsModel } from '@nan0web/cnai';
 import { AgentsDocument } from '@nan0web/cnai';
+export { resolvePrivacyScore, aggregateLocalStats, formatLocalColumn };

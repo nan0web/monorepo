@@ -29,6 +29,32 @@ import { Input } from '../prompt/Input.js'
 const DEFAULT_MAX_RETRIES = 100
 
 /**
+ * Filters table-select choices using glob (*, ?) or multi-token substring matching across all columns.
+ * @param {string} input
+ * @param {Array<{ title?: string, value?: any, searchText?: string, isAction?: boolean }>} choices
+ * @returns {Array<any>}
+ */
+export function filterTableChoices(input, choices = []) {
+	const q = String(input ?? '').trim()
+	if (!q) return choices
+	const actions = choices.filter((c) => c?.isAction)
+	const items = choices.filter((c) => !c?.isAction)
+	let matched
+	if (/[*?]/.test(q)) {
+		const escaped = q.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')
+		const re = new RegExp(escaped, 'i')
+		matched = items.filter((c) => re.test(String(c.searchText || c.title || c.value || '')))
+	} else {
+		const tokens = q.toLowerCase().split(/\s+/).filter(Boolean)
+		matched = items.filter((c) => {
+			const haystack = String(c.searchText || c.title || c.value || '').toLowerCase()
+			return tokens.every((tok) => haystack.includes(tok))
+		})
+	}
+	return [...matched, ...actions]
+}
+
+/**
  * @typedef {Object} ConsoleLike
  * @property {(...args: any[]) => void} debug
  * @property {(...args: any[]) => void} log
@@ -612,39 +638,62 @@ export default class CLiInputAdapter extends BaseInputAdapter {
 		const { default: prompts } = await import('../impl/prompts.js')
 
 		// Calculate column widths dynamically based on maximum lengths of headers and values
+		const dataOptions = options.filter((opt) => !opt?.isAction)
 		const colWidths = {}
 		columns.forEach((col) => {
 			let max = String(col.label).length
-			options.forEach((opt) => {
+			dataOptions.forEach((opt) => {
 				const val = String(opt[col.key] ?? '')
 				if (val.length > max) max = val.length
 			})
 			colWidths[col.key] = max
 		})
 
+		const maxLine = Math.max(40, (process.stdout?.columns || 80) - 6)
+		const sepWidth = Math.max(0, (columns.length - 1) * 3)
+		const totalWidth = () => columns.reduce((s, c) => s + colWidths[c.key], 0) + sepWidth
+		while (totalWidth() > maxLine) {
+			let widest = null
+			for (const col of columns) {
+				const minW = Math.min(String(col.label).length, 6)
+				if (colWidths[col.key] > minW && (!widest || colWidths[col.key] > colWidths[widest.key])) {
+					widest = col
+				}
+			}
+			if (!widest) break
+			colWidths[widest.key]--
+		}
+
+		const fitCell = (val, width) => {
+			const s = String(val ?? '')
+			if (s.length <= width) return s.padEnd(width)
+			return width > 1 ? s.slice(0, width - 1) + '…' : s.slice(0, width)
+		}
+
 		// Format a clean horizontal divider
 		const divider = columns.map((col) => '─'.repeat(colWidths[col.key])).join('─┼─')
 
 		// Format header row
-		const headerRow = columns
-			.map((col) => {
-				return String(col.label).padEnd(colWidths[col.key])
-			})
-			.join(' │ ')
+		const headerRow = columns.map((col) => fitCell(col.label, colWidths[col.key])).join(' │ ')
 
-		// Print table header before running the prompt
-		this.console.info('\n' + headerRow + '\n' + divider)
+		// Print table header aligned with prompts' 4-char row prefix ("❯   " / "    ")
+		this.console.info('\n    ' + headerRow + '\n    ' + divider)
 
 		// Map options to prompts choices, padding each column value to line up perfectly
 		const choices = options.map((opt) => {
-			const rowText = columns
-				.map((col) => {
-					return String(opt[col.key] ?? '').padEnd(colWidths[col.key])
-				})
-				.join(' │ ')
+			if (opt?.isAction) {
+				return {
+					title: String(opt.title ?? opt.MODEL ?? opt.value ?? ''),
+					value: opt.value,
+					isAction: true,
+				}
+			}
+			const rowText = columns.map((col) => fitCell(opt[col.key], colWidths[col.key])).join(' │ ')
+			const searchText = [...columns.map((col) => String(opt[col.key] ?? '')), String(opt.value ?? '')].join(' ')
 			return {
 				title: rowText,
 				value: opt.value,
+				searchText,
 			}
 		})
 
@@ -654,6 +703,7 @@ export default class CLiInputAdapter extends BaseInputAdapter {
 				name: 'value',
 				message: this.t(title),
 				choices,
+				suggest: (input, list) => Promise.resolve(filterTableChoices(input, list)),
 			})
 			return { value: res.value, cancelled: false }
 		} catch (err) {

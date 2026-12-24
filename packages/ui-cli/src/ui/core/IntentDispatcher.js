@@ -48,6 +48,7 @@ export default class IntentDispatcher {
 				'autocomplete',
 				'tree',
 				'table',
+				'table-select',
 				'toggle',
 				'slider',
 				'mask',
@@ -146,6 +147,8 @@ export default class IntentDispatcher {
 			}
 			case 'Tree':
 				return await this.adapter.requestTree(config)
+			case 'TableSelect':
+				return await this.adapter.requestTableSelect(config)
 			case 'Multiselect':
 				return await this.adapter.requestMultiselect(config)
 			case 'Toggle':
@@ -192,6 +195,7 @@ export default class IntentDispatcher {
 		if (hint === 'sortable') return 'Sortable'
 		if (hint === 'datetime') return 'DateTime'
 		if (hint === 'tree') return 'Tree'
+		if (hint === 'table-select') return 'TableSelect'
 		if (hint === 'table') return 'Table'
 		if (hint === 'content-viewer' || hint === 'markdown') return 'ContentViewer'
 		if (schema?.options && Array.isArray(schema.options)) return 'Select'

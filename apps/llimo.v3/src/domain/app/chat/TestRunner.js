@@ -1,4 +1,5 @@
 import { TapParser } from '@nan0web/test/parsers'
+import { truncateOutput } from '../../../utils/truncateOutput.js'
 
 function posixDirname(filePath) {
 	const idx = filePath.lastIndexOf('/')
@@ -239,7 +240,7 @@ export class TestRunner {
 				}
 			}
 		}
-		return extracted.length > 0 ? extracted.join('\n') : lines.slice(-30).join('\n')
+		return truncateOutput(extracted.length > 0 ? extracted.join('\n') : lines.join('\n'))
 	}
 
 	/**

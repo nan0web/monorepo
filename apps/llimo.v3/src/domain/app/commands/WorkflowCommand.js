@@ -1,6 +1,21 @@
 import { show, result } from '@nan0web/ui'
 import { Command } from './Command.js'
 
+/**
+ * Normalizes a workflow argument to a bare `<name>.md` filename.
+ * @param {string} raw
+ * @returns {string}
+ */
+export function normalizeWorkflowName(raw) {
+	const cleaned = String(raw || '')
+		.trim()
+		.replace(/^@?data\/[^/]+\/workflows\//, '')
+		.replace(/^@?workflows\//, '')
+		.replace(/^\/+/, '')
+	if (!cleaned) return ''
+	return cleaned.endsWith('.md') ? cleaned : `${cleaned}.md`
+}
+
 export class WorkflowCommand extends Command {
 	static alias = 'workflow'
 	static help = 'Load workflow instructions into system context'
@@ -16,17 +31,17 @@ export class WorkflowCommand extends Command {
 		).UI
 		const lines = this.content
 			.split('\n')
-			.map((l) => l.trim())
+			.map((l) => normalizeWorkflowName(l))
 			.filter(Boolean)
 
+		const wfLocale = this.chat?.lang || this.chat?.locale || this.chat?.llmLang || 'uk'
 		/** @type {Array<{role: string, content: string}>} */
 		const loadedWorkflows = []
 
 		for (const wfName of lines) {
 			yield show(t(UI.loading_workflow, { name: wfName }), 'info')
-			const wfContent = await this.chat.loadWorkflow(wfName)
+			const wfContent = await this.chat.loadWorkflow(wfName, wfLocale)
 			if (wfContent) {
-				const wfLocale = this.chat?.locale || this.chat?.lang || 'uk'
 				loadedWorkflows.push({
 					role: 'system',
 					content: `---boundary:@data/${wfLocale}/workflows/${wfName}---\n${wfContent}\n---boundary---`,

@@ -8,60 +8,10 @@ import { StatsReportModel } from '../stats/StatsReportModel.js'
 import { WorkflowApp } from '../workflow/WorkflowApp.js'
 import { PipelineApp } from '../pipeline/PipelineApp.js'
 import { StatsLogger } from '../../utils/StatsLogger.js'
+import { resolvePrivacyScore, aggregateLocalStats, formatLocalColumn } from '../../utils/ModelMetrics.js'
 import InspectorApp from '@nan0web/inspect/ui/cli'
 
-const LOCAL_PROVIDERS = new Set(['local', 'ollama', 'lmstudio', 'llamacpp', 'vllm'])
-
-/**
- * Computes privacy score (0–10) for an AI provider.
- * @param {string} provider
- * @returns {number}
- */
-export function resolvePrivacyScore(provider) {
-	const name = String(provider || '').toLowerCase()
-	if (LOCAL_PROVIDERS.has(name)) return 10
-	if (name === 'hetzner') return 9
-	if (['mistral', 'cerebras', 'groq'].includes(name)) return 6
-	if (['anthropic', 'openai', 'google', 'deepseek'].includes(name)) return 4
-	if (name === 'openrouter') return 3
-	return 2
-}
-
-/**
- * Aggregates canonical stats.jsonl records by `${modelId}@${provider}`.
- * @param {Array<Record<string, any>>} records
- * @returns {Map<string, { calls: number, totalTokens: number, avgSpeed: number, avgHallucinationRate: number, cost: number }>}
- */
-export function aggregateLocalStats(records = []) {
-	const buckets = new Map()
-	for (const rec of records) {
-		if (!rec?.modelId || !rec?.provider) continue
-		const key = `${rec.modelId}@${rec.provider}`
-		const b = buckets.get(key) || { calls: 0, totalTokens: 0, speedSum: 0, speedCount: 0, hrSum: 0, hrCount: 0, cost: 0 }
-		b.calls++
-		b.totalTokens += (rec.inputTokens || 0) + (rec.outputTokens || 0)
-		if (typeof rec.speed === 'number' && rec.speed > 0) { b.speedSum += rec.speed; b.speedCount++ }
-		if (typeof rec.hallucinationRate === 'number') { b.hrSum += rec.hallucinationRate; b.hrCount++ }
-		b.cost += rec.cost || 0
-		buckets.set(key, b)
-	}
-	const out = new Map()
-	for (const [key, b] of buckets.entries()) {
-		out.set(key, {
-			calls: b.calls,
-			totalTokens: b.totalTokens,
-			avgSpeed: b.speedCount > 0 ? b.speedSum / b.speedCount : 0,
-			avgHallucinationRate: b.hrCount > 0 ? b.hrSum / b.hrCount : 0,
-			cost: b.cost,
-		})
-	}
-	return out
-}
-
-function formatLocalColumn(stat) {
-	if (!stat || !stat.calls) return '-'
-	return `${stat.calls}c/${Math.round(stat.avgHallucinationRate * 100)}%`
-}
+export { resolvePrivacyScore, aggregateLocalStats, formatLocalColumn }
 
 function normalizeLlimoData(data) {
 	const cleanData = /** @type {any} */ ({ ...data })

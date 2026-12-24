@@ -15,6 +15,7 @@ export class StatsLogger {
      * @param {string} metrics.provider
      * @param {number} metrics.inputTokens
      * @param {number} metrics.outputTokens
+     * @param {number} [metrics.cachedTokens]
      * @param {number} metrics.speed - tokens / sec
      * @param {number} metrics.taskDuration - seconds
      * @param {number} metrics.cost - USD
@@ -29,6 +30,7 @@ export class StatsLogger {
         provider: string;
         inputTokens: number;
         outputTokens: number;
+        cachedTokens?: number | undefined;
         speed: number;
         taskDuration: number;
         cost: number;

@@ -75,7 +75,7 @@ describe('Release v3.4.5 Contract', () => {
 			{ modelId: 'qwen-test', provider: 'hetzner', inputTokens: 50, outputTokens: 50, speed: 50, hallucinationRate: 0, cost: 0.02 },
 		])
 		assert.equal(stats.get('qwen-test@hetzner')?.calls, 2)
-		assert.equal(stats.get('qwen-test@hetzner')?.totalTokens, 250)
+		assert.deepEqual(stats.get('qwen-test@hetzner')?.total, { input: 150, output: 100, cached: 0 })
 
 		const fs = await import('node:fs/promises')
 		const os = await import('node:os')

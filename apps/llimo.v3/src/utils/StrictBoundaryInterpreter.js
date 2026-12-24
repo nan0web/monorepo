@@ -10,16 +10,26 @@
  */
 export class StrictBoundaryInterpreter {
 	/**
+	 * Splits glued boundary markers (e.g. `---boundary------boundary:`) onto separate lines.
+	 * @param {string} source
+	 * @returns {string}
+	 */
+	static normalizeBoundaries(source) {
+		return String(source ?? '')
+			.replace(/\r/g, '')
+			.replace(/(---boundary(?::[^:\s\n]+(?::\d+:\d+)?)?)[\u2013\u2014]+/g, '$1---')
+			.replace(/---boundary------boundary/g, '---boundary---\n---boundary')
+			.replace(/(?<!\n|^)(---boundary)/g, '\n$1')
+			.replace(/(---boundary(?::[^:\s\n]+(?::\d+:\d+)?)?---)(?!\n|$)/g, '$1\n')
+	}
+
+	/**
 	 * Parse response content
 	 * @param {string} source
 	 * @returns {ParseResult}
 	 */
 	static parse(source) {
-		const sanitized = String(source)
-			.replace(/\r/g, '')
-			.replace(/---boundary------boundary/g, '---boundary---\n---boundary')
-			.replace(/(?<!\n|^)(---boundary)/g, '\n$1')
-			.replace(/(---boundary(?::[^:\s\n]+(?::\d+:\d+)?)?---)(?!\n|$)/g, '$1\n')
+		const sanitized = StrictBoundaryInterpreter.normalizeBoundaries(source)
 		const lines = sanitized.split('\n')
 		const files = []
 		let currentFile = null

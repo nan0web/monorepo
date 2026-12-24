@@ -19,4 +19,5 @@ locale: "uk"
 ## Target Files
 - `[NEW]` `releases/3/5/v3.5.6/{task.md,user.md,task.spec.js}`
 - `[MODIFY]` `src/ui/core/IntentDispatcher.js`
+- `[MODIFY]` `src/ui/core/InputAdapter.js`
 - `[MODIFY]` `package.json`

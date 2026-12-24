@@ -23,19 +23,27 @@ function posixResolve(base, target) {
 
 export class LsCommand extends Command {
 	static alias = 'ls'
-	static help = 'List directory entries or match glob patterns'
-	static usage = '@ls <dir-or-glob>'
-	static example = '---boundary:@ls---\nsrc/**/*.js\n---boundary---'
+	static help = 'List directory entries or match glob patterns (multiline: one path or glob per line)'
+	static usage = '@ls <dir-or-glob>...'
+	static example = '---boundary:@ls---\n.\nsrc\nsrc/**/*.js\n---boundary---'
 	static mightGroup = true
 	/**
 	 * @returns {AsyncGenerator<import('@nan0web/ui').Intent, import('@nan0web/ui').ResultIntent, any>}
 	 */
 	async *run() {
 		const { db } = this.chat._
-		const lines = this.content
-			.split('\n')
-			.map((l) => l.trim())
-			.filter(Boolean)
+		const lines = Array.from(new Set(
+			this.content
+				.split('\n')
+				.map((l) => {
+					const trimmed = l.trim()
+					if (!trimmed) return ''
+					if (trimmed.startsWith('@')) return trimmed.replace(/\/+$/, '')
+					const cleaned = trimmed.replace(/^\.\//, '').replace(/\/+$/, '')
+					return cleaned || '.'
+				})
+				.filter(Boolean)
+		))
 		let resultText = `---boundary:@${LsCommand.alias}---\n`
 
 		for (const dirPath of lines) {

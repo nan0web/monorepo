@@ -1,5 +1,12 @@
-import { ModelAsApp, show, result, ask } from '@nan0web/ui'
+import { ModelAsApp, show, render, result, ask } from '@nan0web/ui'
 import DBFS from '@nan0web/db-fs'
+import { StatsLogger } from '../../utils/StatsLogger.js'
+import {
+	aggregateLocalStats,
+	resolveModelMetrics,
+	STRATEGY_TABLE_COLUMNS,
+	STRATEGY_TABLE_ALIGNS,
+} from '../../utils/ModelMetrics.js'
 
 /**
  * AiStrategyModel — Model-as-Schema representing cascade, budgeting, failover options, and timeouts for LLiMo execution.
@@ -163,7 +170,7 @@ export class AiStrategyModel extends ModelAsApp {
 	/**
 	 * Load strategy via cascade: createRootUp('.agent/strategy') -> ~/.agent/strategy -> defaults.
 	 * @param {any} db
-	 * @returns {Promise<{ strategy: AiStrategyModel, source: string, isLocal: boolean }>}
+	 * @returns {Promise<{ strategy: AiStrategyModel, source: string, isLocal: boolean, targetDb: any }>}
 	 */
 	static async loadWithSource(db) {
 		const relPath = '.agent/strategy'
@@ -183,11 +190,14 @@ export class AiStrategyModel extends ModelAsApp {
 		}
 		const homeDir = process.env.HOME || process.env.USERPROFILE
 		if (homeDir && process.env.NODE_ENV !== 'test') {
-			candidates.push({ db: new DBFS({ root: homeDir }), isLocal: false })
+			candidates.push({ db: new DBFS({ cwd: homeDir, root: '' }), isLocal: false })
 		}
 
 		for (const candidate of candidates) {
 			try {
+				if (typeof candidate.db.connect === 'function' && !candidate.db.connected) {
+					await candidate.db.connect()
+				}
 				const raw = await candidate.db.fetch(relPath)
 				if (raw && typeof raw === 'object') {
 					const loc = AiStrategyModel.resolveSourcePath(candidate.db, relPath)
@@ -198,11 +208,11 @@ export class AiStrategyModel extends ModelAsApp {
 							source = await realpath(loc)
 						} catch {}
 					}
-					return { strategy: new AiStrategyModel(raw), source, isLocal: candidate.isLocal }
+					return { strategy: new AiStrategyModel(raw), source, isLocal: candidate.isLocal, targetDb: candidate.db }
 				}
 			} catch {}
 		}
-		return { strategy: new AiStrategyModel(), source: 'defaults', isLocal: false }
+		return { strategy: new AiStrategyModel(), source: 'defaults', isLocal: false, targetDb: db }
 	}
 
 	/**
@@ -221,7 +231,11 @@ export class AiStrategyModel extends ModelAsApp {
 	 * @returns {Promise<void>}
 	 */
 	async saveToDb(db) {
-		await db.set('.agent/strategy', this.toPayload())
+		if (typeof db?.saveDocument === 'function') {
+			await db.saveDocument('.agent/strategy', this.toPayload())
+		} else {
+			await db.set('.agent/strategy', this.toPayload())
+		}
 	}
 
 	/**
@@ -268,14 +282,24 @@ export class StrategyListModel extends ModelAsApp {
 	}
 
 	async *run() {
-		const { t, db } = /** @type {any} */ (this._)
+		const { t, db, ai, statsBaseDir } = /** @type {any} */ (this._)
 		const { strategy, source, isLocal } = await AiStrategyModel.loadWithSource(db)
 		const payload = strategy.toPayload()
+		const map = typeof ai?.getModelsMap === 'function' ? ai.getModelsMap() : ai?.models
+		if ((!map || map.size === 0) && typeof ai?.refreshModels === 'function') {
+			try { await ai.refreshModels() } catch {}
+		}
+		const stats = aggregateLocalStats(await StatsLogger.readAll(statsBaseDir))
+		const resolved = strategy.cascadeQueue.map((m, i) => resolveModelMetrics(m, ai, stats, i))
+		const rows = resolved.map((r) => r.row)
+		const queueDetails = resolved.map((r) => r.detail)
 
 		yield show(t(AiStrategyModel.UI.currentQueue), 'info')
-		for (let i = 0; i < strategy.cascadeQueue.length; i++) {
-			yield show(`  ${i + 1}. ${strategy.cascadeQueue[i]}`)
-		}
+		yield render('Table', {
+			columns: STRATEGY_TABLE_COLUMNS,
+			aligns: STRATEGY_TABLE_ALIGNS,
+			data: rows,
+		})
 		yield show(`  budgetLimitUsd: $${strategy.budgetLimitUsd}`)
 		yield show(`  timeoutMs: ${strategy.timeoutMs}ms`)
 		yield show(`  failoverLimit: ${strategy.failoverLimit}`)
@@ -293,7 +317,7 @@ export class StrategyListModel extends ModelAsApp {
 			yield show(t(AiStrategyModel.UI.guideFile).replace('{$fields}', Object.keys(payload).join(', ')))
 		}
 
-		return result({ status: 'ok', strategy: payload, source, isLocal })
+		return result({ status: 'ok', strategy: payload, queueDetails, source, isLocal })
 	}
 }
 
@@ -320,7 +344,7 @@ export class StrategyAddModel extends ModelAsApp {
 
 	async *run() {
 		const { t, db } = /** @type {any} */ (this._)
-		const strategy = await AiStrategyModel.loadFromDb(db)
+		const { strategy, targetDb } = await AiStrategyModel.loadWithSource(db)
 
 		let modelId = this.model
 		if (!modelId) {
@@ -330,7 +354,7 @@ export class StrategyAddModel extends ModelAsApp {
 		}
 
 		strategy.cascadeQueue.push(modelId)
-		await strategy.saveToDb(db)
+		await strategy.saveToDb(targetDb || db)
 
 		yield show(t(AiStrategyModel.UI.added, { $model: modelId }), 'success')
 		return result({ status: 'ok', queue: strategy.cascadeQueue })
@@ -360,7 +384,7 @@ export class StrategyRemoveModel extends ModelAsApp {
 
 	async *run() {
 		const { t, db } = /** @type {any} */ (this._)
-		const strategy = await AiStrategyModel.loadFromDb(db)
+		const { strategy, targetDb } = await AiStrategyModel.loadWithSource(db)
 
 		let modelId = this.model
 		if (!modelId) {
@@ -379,7 +403,7 @@ export class StrategyRemoveModel extends ModelAsApp {
 		}
 
 		strategy.cascadeQueue.splice(idx, 1)
-		await strategy.saveToDb(db)
+		await strategy.saveToDb(targetDb || db)
 
 		yield show(t(AiStrategyModel.UI.removed, { $model: modelId }), 'success')
 		return result({ status: 'ok', queue: strategy.cascadeQueue })
@@ -412,12 +436,31 @@ export class StrategyEditModel extends ModelAsApp {
 	}
 
 	async *pickModel(ai, existing = []) {
-		const { t } = /** @type {any} */ (this._)
-		const map = typeof ai?.getModelsMap === 'function' ? ai.getModelsMap() : ai?.models
+		const { t, statsBaseDir } = /** @type {any} */ (this._)
+		let map = typeof ai?.getModelsMap === 'function' ? ai.getModelsMap() : ai?.models
+		if ((!map || map.size === 0) && typeof ai?.refreshModels === 'function') {
+			try {
+				await ai.refreshModels()
+				map = typeof ai?.getModelsMap === 'function' ? ai.getModelsMap() : ai?.models
+			} catch {}
+		}
 		const all = map instanceof Map ? [...map.keys()].filter((k) => !existing.includes(k)) : []
 		if (all.length > 0) {
-			const options = [...all.map((m) => ({ title: m, value: m })), { title: '✎ Custom model@provider...', value: '__manual__' }, { title: t(StrategyEditModel.UI.backOption), value: '' }]
-			const picked = yield ask('select', { help: t(StrategyEditModel.UI.pickModelHelp), options, default: '' })
+			const stats = aggregateLocalStats(await StatsLogger.readAll(statsBaseDir))
+			const columns = STRATEGY_TABLE_COLUMNS.filter((c) => c !== '#').map((key) => ({ key, label: key }))
+			const options = [
+				...all.map((m, i) => ({ ...resolveModelMetrics(m, ai, stats, i).row, value: m })),
+				{ title: '✎ Custom model@provider...', value: '__manual__', isAction: true },
+				{ title: t(StrategyEditModel.UI.backOption), value: '', isAction: true },
+			]
+			const picked = yield ask('model', {
+				hint: 'table-select',
+				help: t(StrategyEditModel.UI.pickModelHelp),
+				title: t(StrategyEditModel.UI.pickModelHelp),
+				columns,
+				options,
+				default: '',
+			})
 			if (picked?.cancelled || !picked?.value) return null
 			if (picked.value !== '__manual__') return picked.value
 		}
@@ -432,12 +475,20 @@ export class StrategyEditModel extends ModelAsApp {
 		const options = []
 		if (idx > 0) options.push({ title: '↑ Move up', value: 'up' })
 		if (idx < q.length - 1) options.push({ title: '↓ Move down', value: 'down' })
+		if (q.length > 1) options.push({ title: '⇅ Move to position...', value: 'move' })
 		options.push({ title: '⇄ Replace model', value: 'replace' }, { title: '✕ Remove', value: 'remove' }, { title: t(StrategyEditModel.UI.backOption), value: 'back' })
 		const act = yield ask('select', { help: t(StrategyEditModel.UI.itemHelp, { model: q[idx] }), options, default: 'back' })
 		if (act?.cancelled || !act?.value || act.value === 'back') return
 		if (act.value === 'up' && idx > 0) [q[idx - 1], q[idx]] = [q[idx], q[idx - 1]]
 		else if (act.value === 'down' && idx < q.length - 1) [q[idx + 1], q[idx]] = [q[idx], q[idx + 1]]
-		else if (act.value === 'remove') q.splice(idx, 1)
+		else if (act.value === 'move') {
+			const posRes = yield ask('text', { help: `Move to position (1-${q.length}):`, default: String(idx + 1) })
+			const pos = Number.parseInt(String(posRes?.value || ''), 10)
+			if (!posRes?.cancelled && Number.isInteger(pos) && pos >= 1 && pos <= q.length) {
+				const [item] = q.splice(idx, 1)
+				q.splice(pos - 1, 0, item)
+			}
+		} else if (act.value === 'remove') q.splice(idx, 1)
 		else if (act.value === 'replace') {
 			const nextModel = yield* this.pickModel(ai, q)
 			if (nextModel) q[idx] = nextModel
@@ -445,17 +496,33 @@ export class StrategyEditModel extends ModelAsApp {
 	}
 
 	async *run() {
-		const { t, db, ai } = /** @type {any} */ (this._)
-		const { strategy, source } = await AiStrategyModel.loadWithSource(db)
+		const { t, db, ai, statsBaseDir } = /** @type {any} */ (this._)
+		const { strategy, source, targetDb } = await AiStrategyModel.loadWithSource(db)
 		const targetPath = source !== 'defaults' ? source : AiStrategyModel.resolveSourcePath(db, '.agent/strategy')
 		yield show(t(StrategyEditModel.UI.configFile, { path: targetPath }), 'info')
 
+		const map = typeof ai?.getModelsMap === 'function' ? ai.getModelsMap() : ai?.models
+		if ((!map || map.size === 0) && typeof ai?.refreshModels === 'function') {
+			try { await ai.refreshModels() } catch {}
+		}
+		const stats = aggregateLocalStats(await StatsLogger.readAll(statsBaseDir))
+		const numericFields = ['budgetLimitUsd', 'timeoutMs', 'failoverLimit', 'retryCount', 'concurrencyLimit', 'maxHallucinationRate', 'hallucinationMaxRetries']
+
 		while (true) {
 			const options = [
-				...strategy.cascadeQueue.map((m, i) => ({ title: `${i + 1}. ${m}`, value: `item:${i}` })),
+				...strategy.cascadeQueue.map((m, i) => {
+					const { row } = resolveModelMetrics(m, ai, stats, i)
+					return {
+						title: `${i + 1}. ${m} │ ${row.CONTEXT} │ ${row['IN $1/M']}/${row['OUT $1/M']} │ ${row['SPEED T/s']} T/s │ ${row.LOCAL} │ P:${row.PRIV}`,
+						value: `item:${i}`,
+					}
+				}),
 				{ title: t(StrategyEditModel.UI.addOption), value: 'add' },
-				{ title: `⚙ skipValidate: ${strategy.skipValidate}`, value: 'toggleSkip' },
+				{ title: `${strategy.skipValidate ? '☑' : '☐'} skipValidate: ${strategy.skipValidate}`, value: 'toggleSkip' },
 				{ title: `⚙ hallucinationAction: ${strategy.hallucinationAction}`, value: 'cycleAction' },
+				{ title: `⚙ cachingMode: ${strategy.cachingMode}`, value: 'cycleCaching' },
+				...numericFields.map((f) => ({ title: `⚙ ${f}: ${strategy[f]}`, value: `num:${f}` })),
+				{ title: `⚙ fallbackCodes: ${strategy.fallbackCodes.join(', ')}`, value: 'editFallback' },
 				{ title: t(StrategyEditModel.UI.saveOption), value: 'save' },
 				{ title: t(StrategyEditModel.UI.cancelOption), value: 'cancel' },
 			]
@@ -465,7 +532,7 @@ export class StrategyEditModel extends ModelAsApp {
 				return result({ status: 'cancelled' })
 			}
 			if (choice.value === 'save') {
-				await strategy.saveToDb(db)
+				await strategy.saveToDb(targetDb || db)
 				yield show(t(AiStrategyModel.UI.saved), 'success')
 				return result({ status: 'ok', strategy: strategy.toPayload() })
 			}
@@ -473,10 +540,27 @@ export class StrategyEditModel extends ModelAsApp {
 			else if (choice.value === 'cycleAction') {
 				const act = yield ask('select', {
 					help: 'Select hallucinationAction:',
-					options: ['retry_then_fallback', 'skip_to_next', 'abort'].map((v) => ({ title: v, value: v })),
+					options: ['defer', 'retry_then_fallback', 'skip_to_next', 'abort'].map((v) => ({ title: v, value: v })),
 					default: strategy.hallucinationAction,
 				})
 				if (!act?.cancelled && act?.value) strategy.hallucinationAction = act.value
+			} else if (choice.value === 'cycleCaching') {
+				const act = yield ask('select', {
+					help: 'Select cachingMode:',
+					options: ['none', 'memory', 'persist'].map((v) => ({ title: v, value: v })),
+					default: strategy.cachingMode,
+				})
+				if (!act?.cancelled && act?.value) strategy.cachingMode = act.value
+			} else if (String(choice.value).startsWith('num:')) {
+				const field = String(choice.value).slice(4)
+				const res = yield ask('text', { help: `Enter ${field}:`, default: String(strategy[field]) })
+				const num = Number(res?.value)
+				if (!res?.cancelled && !Number.isNaN(num)) strategy[field] = num
+			} else if (choice.value === 'editFallback') {
+				const res = yield ask('text', { help: 'Enter fallbackCodes (comma-separated):', default: strategy.fallbackCodes.join(', ') })
+				if (!res?.cancelled && res?.value !== undefined) {
+					strategy.fallbackCodes = String(res.value).split(',').map((s) => s.trim()).filter(Boolean)
+				}
 			} else if (choice.value === 'add') {
 				const model = yield* this.pickModel(ai, strategy.cascadeQueue)
 				if (model) strategy.cascadeQueue.push(model)

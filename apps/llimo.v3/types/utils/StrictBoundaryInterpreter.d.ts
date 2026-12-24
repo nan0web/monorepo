@@ -10,6 +10,12 @@
  */
 export class StrictBoundaryInterpreter {
     /**
+     * Splits glued boundary markers (e.g. `---boundary------boundary:`) onto separate lines.
+     * @param {string} source
+     * @returns {string}
+     */
+    static normalizeBoundaries(source: string): string;
+    /**
      * Parse response content
      * @param {string} source
      * @returns {ParseResult}

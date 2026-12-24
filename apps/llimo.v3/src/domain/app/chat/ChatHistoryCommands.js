@@ -1,5 +1,6 @@
 import { ModelAsApp, show, ask, result } from '@nan0web/ui'
 import { MESSAGE_SLICE_HELP, parseMessageSlice } from './MessageSlice.js'
+import { StrictBoundaryInterpreter } from '../../../utils/StrictBoundaryInterpreter.js'
 
 function normalizeSessionName(entry) {
 	const raw = String(entry?.path || entry?.uri || entry?.name || entry || '').trim()
@@ -219,7 +220,7 @@ function formatMessagesMarkdown(sessionId, messages, indices) {
 	const sections = indices.map((idx) => {
 		const msg = messages[idx]
 		const num = getMessageDisplayNumber(messages, idx)
-		return `## #${num} — ${msg.role}\n\n${stripAnsi(msg.content)}`
+		return `## #${num} — ${msg.role}\n\n${StrictBoundaryInterpreter.normalizeBoundaries(stripAnsi(msg.content))}`
 	})
 	return [header, ...sections].join('\n\n')
 }
@@ -234,7 +235,7 @@ function formatMessagesPlainText(messages, indices) {
 	return indices.map((idx) => {
 		const msg = messages[idx]
 		const num = getMessageDisplayNumber(messages, idx)
-		return `#${num} ${formatRoleMarker(msg.role)} (${msg.role})\n${stripAnsi(msg.content)}`
+		return `#${num} ${formatRoleMarker(msg.role)} (${msg.role})\n${StrictBoundaryInterpreter.normalizeBoundaries(stripAnsi(msg.content))}`
 	}).join('\n\n')
 }
 
@@ -491,7 +492,7 @@ export class ChatShowModel extends ModelAsApp {
 			const msg = messages[idx]
 			if (!msg) continue
 			const displayNum = getMessageDisplayNumber(messages, idx)
-			yield show(`#${displayNum} ${formatRoleMarker(msg.role)} (${msg.role})\n${msg.content}`)
+			yield show(`#${displayNum} ${formatRoleMarker(msg.role)} (${msg.role})\n${StrictBoundaryInterpreter.normalizeBoundaries(msg.content)}`)
 			const next = yield ask('select', { help: t(ChatShowModel.UI.afterShowPrompt), options: afterOptions })
 			if (next?.cancelled || next?.value === '__close__') break
 		}
@@ -538,6 +539,11 @@ export class ChatShowModel extends ModelAsApp {
 			yield show(content)
 			return result({ status: 'ok', id: sessionId, format: fmt, count: selected.length, messages: selected })
 		}
+		const sessionPath = typeof chatDb.location === 'function' ? chatDb.location(sessionId) : sessionId
+		const meta = await chatDb.loadDocument(`${sessionId}/meta`).catch(() => null)
+		const title = String(meta?.title || '').trim()
+		if (sessionPath) yield show(`Session logs: ${sessionPath}`)
+		if (title) yield show(`🏷️ ${title}`)
 		if (!String(this.msg || '').trim() && indices.length > 1) {
 			return yield* this.runInteractive(sessionId, messages, indices, t)
 		}
@@ -546,7 +552,7 @@ export class ChatShowModel extends ModelAsApp {
 			const msg = messages[idx]
 			const displayNum = getMessageDisplayNumber(messages, idx)
 			selected.push({ index: displayNum, role: msg.role, content: msg.content })
-			yield show(`#${displayNum} ${formatRoleMarker(msg.role)} (${msg.role})\n${msg.content}`)
+			yield show(`#${displayNum} ${formatRoleMarker(msg.role)} (${msg.role})\n${StrictBoundaryInterpreter.normalizeBoundaries(msg.content)}`)
 		}
 		return result({ status: 'ok', id: sessionId, count: selected.length, messages: selected })
 	}

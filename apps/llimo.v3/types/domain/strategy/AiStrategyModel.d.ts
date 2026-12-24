@@ -107,12 +107,13 @@ export class AiStrategyModel extends ModelAsApp {
     /**
      * Load strategy via cascade: createRootUp('.agent/strategy') -> ~/.agent/strategy -> defaults.
      * @param {any} db
-     * @returns {Promise<{ strategy: AiStrategyModel, source: string, isLocal: boolean }>}
+     * @returns {Promise<{ strategy: AiStrategyModel, source: string, isLocal: boolean, targetDb: any }>}
      */
     static loadWithSource(db: any): Promise<{
         strategy: AiStrategyModel;
         source: string;
         isLocal: boolean;
+        targetDb: any;
     }>;
     /**
      * Load strategy from database
@@ -166,7 +167,7 @@ export class StrategyListModel extends ModelAsApp {
      */
     constructor(data?: Partial<StrategyListModel> | Record<string, any>, options?: Partial<import("@nan0web/ui").ModelAsAppOptions>);
     /** @type {boolean} Show strategy source and extension guide */ verbose: boolean;
-    run(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
+    run(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent | import("@nan0web/ui/src/core/Intent.js").RenderIntent, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
 }
 /**
  * StrategyAddModel — Add a model to the cascade queue.

@@ -1,6 +1,7 @@
 import { show, ask, result, progress } from '@nan0web/ui'
 import { AiStrategyModel } from '../../strategy/AiStrategyModel.js'
 import { StrictBoundaryInterpreter } from '../../../utils/StrictBoundaryInterpreter.js'
+import { truncateOutput } from '../../../utils/truncateOutput.js'
 import { StatsLogger } from '../../../utils/StatsLogger.js'
 import { evaluateValidation, buildValidationCorrectionPrompt, formatValidationSummary, formatValidationNote, isReadOnlyDiscovery } from '../commands/ValidateCommand.js'
 import { createSessionStats, recordSessionCall, formatSessionSummary, extractTitleText, saveSessionMeta } from './SessionMeta.js'
@@ -44,8 +45,59 @@ function formatProviderError(err) {
 	return isRateLimit ? 'Rate limit exceeded (HTTP 429). Switching to fallback model...' : errMsg
 }
 
+async function* emitTitleIfNew(session, ctx, content) {
+	const title = extractTitleText(content)
+	if (!title || title === ctx.lastPrintedTitle) return
+	ctx.lastPrintedTitle = title
+	await saveSessionMeta(session._currentDb, { id: session.id, title })
+	await session.logTrace({ type: 'title', title })
+	yield show(`\x1b[36m🏷️ ${title}\x1b[0m\n`, 'info')
+}
+
+function normalizePathLine(line) {
+	const trimmed = String(line || '').trim()
+	if (!trimmed) return ''
+	if (trimmed.startsWith('@')) return trimmed.replace(/\/+$/, '')
+	const cleaned = trimmed.replace(/^\.\//, '').replace(/\/+$/, '')
+	return cleaned || '.'
+}
+
 function normalizeCommandKey(alias, content) {
-	return `${alias}:${String(content || '').split(/\r?\n/).map((l) => l.trim().replace(/^\.\//, '')).filter(Boolean).sort().join('\n')}`
+	const lines = Array.from(new Set(String(content || '').split(/\r?\n/).map(normalizePathLine).filter(Boolean))).sort()
+	return `${alias}:${lines.join('\n')}`
+}
+
+// Extracts recursive `**` base prefix (e.g. `src/**`, `src/**/*.*` -> `src`).
+function recursiveGlobPrefix(target) {
+	if (target === '**' || /^\*\*\/\*+(?:\.[^/]+)?$/.test(target)) return '.'
+	const match = target.match(/^(.*?)\/\*\*(?:\/\*+(?:\.[^/]+)?)?$/)
+	return match ? (match[1] || '.') : null
+}
+
+// Deduplicates `@ls` targets, subsuming only recursive `**` patterns under broader `**` prefixes.
+export function deduplicateLsTargets(targets = []) {
+	const unique = []
+	const seen = new Set()
+	for (const raw of targets) {
+		const norm = normalizePathLine(raw)
+		if (!norm || seen.has(norm)) continue
+		seen.add(norm)
+		unique.push(norm)
+	}
+	const recursivePrefixes = unique
+		.map((t) => ({ target: t, prefix: recursiveGlobPrefix(t) }))
+		.filter((x) => x.prefix !== null)
+	return unique.filter((target) => {
+		const prefix = recursiveGlobPrefix(target)
+		if (prefix === null) return true
+		const isGenericTail = target === `${prefix}/**` || (prefix === '.' && target === '**')
+		return !recursivePrefixes.some((other) => {
+			if (other.target === target) return false
+			if (other.prefix === '.') return prefix !== '.' || !isGenericTail
+			if (prefix === other.prefix) return !isGenericTail && (other.target === `${other.prefix}/**`)
+			return prefix.startsWith(`${other.prefix}/`)
+		})
+	})
 }
 
 async function computeAndLogUsage(session, modelInfo, messages, tempAnswer, elapsed, stream, validation) {
@@ -62,6 +114,7 @@ async function computeAndLogUsage(session, modelInfo, messages, tempAnswer, elap
 	await StatsLogger.log({
 		modelId: modelInfo.id, provider: modelInfo.provider,
 		inputTokens: usage.promptTokens, outputTokens: usage.completionTokens,
+		cachedTokens: usage.cacheTokens ?? 0,
 		speed: Number(speed.toFixed(2)), taskDuration: Number(elapsed.toFixed(2)), cost, ...vFields,
 	}, session.statsBaseDir)
 	await session.logTrace({ type: 'llm_call', model: modelInfo.id, provider: modelInfo.provider, usage, duration: elapsed, cost, ...vFields })
@@ -95,6 +148,7 @@ export async function* processInput(session, ctx, UI, inputSchema) {
 		session._previousFailCount = Infinity
 		session._degradationCount = 0
 		session._currentModelIndex = 0
+		ctx.seenCommands?.clear?.()
 	}
 
 	await session.logTrace({ type: 'prompt', content: session.input })
@@ -178,9 +232,13 @@ export async function* processInput(session, ctx, UI, inputSchema) {
 				yield progress(t(UI.streaming_finished), 0, { stop: 'hide' })
 
 				const elapsed = (Date.now() - start) / 1000
+				tempAnswer = StrictBoundaryInterpreter.normalizeBoundaries(tempAnswer)
 				await session._currentDb.saveFile('response.md', tempAnswer)
 				const parsed = StrictBoundaryInterpreter.parse(tempAnswer)
 				if (!parsed.isValid) throw new Error(`Format validation failed: ${parsed.error}`)
+
+				const titleBlock = parsed.files.find((f) => f.filename === '@title')
+				if (titleBlock) yield* emitTitleIfNew(session, ctx, titleBlock.content)
 
 				const validation = evaluateValidation(parsed.files, strategy.skipValidate)
 				await session._currentDb.saveDocument('messages.jsonl', [...messages, { role: 'assistant', content: tempAnswer, ts: new Date().toISOString() }])
@@ -216,24 +274,43 @@ export async function* processRequests(session, parsed, modifiedFiles, ctx, UI) 
 	const { t, os } = session._
 	const whitelist = ['pnpm test', 'npm run dev', 'pnpm build', 'npm test']
 	const agentCommandOutputs = []
-	const seenCommands = new Set()
+	if (!ctx.seenCommands) ctx.seenCommands = new Set()
+	if (Array.isArray(modifiedFiles) && modifiedFiles.length > 0) ctx.seenCommands.clear()
+	const lsTargets = parsed.files
+		.filter((f) => f.filename === '@ls')
+		.flatMap((f) => String(f.content || '').split(/\r?\n/))
+	let lsProcessed = false
+	let hasAnswerOrError = false
 
 	for (const file of parsed.files) {
 		if (!file.filename?.startsWith('@') || file.filename === '@validate') continue
-		if (file.filename === '@title') {
-			const title = extractTitleText(file.content)
-			if (title) {
-				await saveSessionMeta(session._currentDb, { id: session.id, title })
-				await session.logTrace({ type: 'title', title })
-				yield show(title, 'info')
+		if (file.filename === '@ls') {
+			if (lsProcessed || !session.commandsRegistry.has('ls')) continue
+			lsProcessed = true
+			const grouped = deduplicateLsTargets(lsTargets)
+			const fresh = grouped.filter((target) => !ctx.seenCommands.has(`ls:${target}`))
+			if (fresh.length > 0) {
+				for (const target of fresh) ctx.seenCommands.add(`ls:${target}`)
+				const targetsText = fresh.join(', ')
+				const LsCmd = session.commandsRegistry.get('ls')
+				yield progress(t(UI.executing_command, { command: `@ls ${targetsText}` }), 0)
+				const cmdResult = yield* new LsCmd(session, { filename: '@ls', content: fresh.join('\n') }).run()
+				yield progress(t(UI.executing_command, { command: `@ls ${targetsText}` }), 0, { stop: 'hide' })
+				agentCommandOutputs.push(cmdResult.data)
+				yield progress(t(UI.command_succeeded, { output: `@ls ${targetsText}` }), 0, { stop: 'hide' })
+			} else if (grouped.length > 0) {
+				agentCommandOutputs.push(`---boundary:@ls---\nAlready executed without file changes: @ls ${grouped.join(', ')}\n---boundary---`)
 			}
 			continue
 		}
+		if (file.filename === '@title') { yield* emitTitleIfNew(session, ctx, file.content); continue }
 		if (file.filename === '@error') {
+			hasAnswerOrError = true
 			const msg = String(file.content || '').trim() || 'Model reported an error'
 			await session.logTrace({ type: 'model_error', message: msg }); yield show(msg, 'error'); continue
 		}
 		if (file.filename === '@answer') {
+			hasAnswerOrError = true
 			const text = String(file.content || '').trim()
 			if (text && (yield* presentAnswer(text, { ...session._, db: session._currentDb })) === 'exit') {
 				return result({ status: 'ok', id: session.id, savedFiles: session.savedFiles || [] })
@@ -244,9 +321,12 @@ export async function* processRequests(session, parsed, modifiedFiles, ctx, UI) 
 		const CommandClass = session.commandsRegistry.get(commandAlias)
 		if (CommandClass) {
 			const cmdKey = normalizeCommandKey(commandAlias, file.content)
-			if (seenCommands.has(cmdKey)) continue
-			seenCommands.add(cmdKey)
 			const targets = file.content.split('\n').map((x) => x.trim()).filter(Boolean).join(', ')
+			if (ctx.seenCommands.has(cmdKey)) {
+				agentCommandOutputs.push(`---boundary:@${commandAlias}---\nAlready executed without file changes: ${file.filename} ${targets}\n---boundary---`)
+				continue
+			}
+			ctx.seenCommands.add(cmdKey)
 			yield progress(t(UI.executing_command, { command: `${file.filename} ${targets}` }), 0)
 			const cmdResult = yield* new CommandClass(session, file).run()
 			yield progress(t(UI.executing_command, { command: `${file.filename} ${targets}` }), 0, { stop: 'hide' })
@@ -269,8 +349,11 @@ export async function* processRequests(session, parsed, modifiedFiles, ctx, UI) 
 			yield progress(t(UI.executing_command, { command: cmdText }), 0)
 			const out = await os.executeCommand(cmdText)
 			yield progress(t(UI.executing_command, { command: cmdText }), 0, { stop: 'hide' })
-			await session.logTrace({ type: 'command', cmd: cmdText, code: out.code, output: out.stdout || out.stderr })
-			yield show(out.code === 0 ? t(UI.command_succeeded, { output: out.stdout }) : t(UI.command_failed, { code: out.code, output: out.stderr || out.stdout }), out.code === 0 ? 'success' : 'error')
+			ctx.seenCommands.clear()
+			const safeStdout = truncateOutput(out.stdout || '')
+			const safeStderr = truncateOutput(out.stderr || '')
+			await session.logTrace({ type: 'command', cmd: cmdText, code: out.code, output: safeStdout || safeStderr })
+			yield show(out.code === 0 ? t(UI.command_succeeded, { output: safeStdout }) : t(UI.command_failed, { code: out.code, output: safeStderr || safeStdout }), out.code === 0 ? 'success' : 'error')
 		}
 	}
 
@@ -280,9 +363,21 @@ export async function* processRequests(session, parsed, modifiedFiles, ctx, UI) 
 			yield show('Max agent command iterations reached. Terminating loop to prevent resource waste.', 'error')
 			return result({ ok: false, error: 'max_agent_iterations_exceeded' })
 		}
-		session.input = agentCommandOutputs.join('\n---\n')
+		session.input = agentCommandOutputs.map((out) => truncateOutput(out)).join('\n\n')
 		ctx.singleShot = false
 		yield progress('Agent commands output collected. Sending back to dialog loop.', 0, { stop: 'hide' })
+		return false
+	}
+	const hasFiles = Array.isArray(modifiedFiles) && modifiedFiles.length > 0
+	if (ctx.agentIterations > 0 && !hasAnswerOrError && !hasFiles) {
+		ctx.agentIterations++
+		if (ctx.agentIterations > 5) {
+			yield show('Max agent command iterations reached. Terminating loop to prevent resource waste.', 'error')
+			return result({ ok: false, error: 'max_agent_iterations_exceeded' })
+		}
+		yield show('Model returned no @answer or file changes after agent commands. Requesting @answer...', 'warn')
+		session.input = 'You returned only @validate without @answer or file edits. Please provide @answer summarizing what was done or what to do next.'
+		ctx.singleShot = false
 		return false
 	}
 	return true

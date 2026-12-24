@@ -225,6 +225,89 @@ describe('SessionStreamLoop command deduplication', () => {
 		assert.equal((session.input.match(/#!\/bin\/bash/g) || []).length, 1)
 		assert.equal((session.input.match(/### Command: ls/g) || []).length, 1)
 	})
+
+	it('normalizes trailing slashes, groups multiple @ls blocks, subsumes only ** globs, and keeps shallow dirs separate', async () => {
+		const calls = []
+		class FakeLs {
+			constructor(_session, file) { this.file = file }
+			async *run() {
+				calls.push(this.file.content)
+				return { data: `---boundary:@ls---\n${this.file.content}\n---boundary---` }
+			}
+		}
+		const session = {
+			input: '',
+			_: { t: (k) => k, os: { exists: async () => false } },
+			commandsRegistry: new Map([['ls', FakeLs]]),
+			logTrace: async () => {},
+		}
+		const ctx = { messages: [], extraSystemMessages: [], agentIterations: 0, singleShot: true }
+		const gen = processRequests(
+			session,
+			{
+				files: [
+					{ filename: '@ls', content: '.' },
+					{ filename: '@ls', content: 'src' },
+					{ filename: '@ls', content: 'src/' },
+					{ filename: '@ls', content: './src///' },
+					{ filename: '@ls', content: 'src/**' },
+					{ filename: '@ls', content: 'src/**/*.*' },
+					{ filename: '@ls', content: 'src/app/**' },
+					{ filename: '@ls', content: 'src/*.js' },
+				],
+			},
+			[],
+			ctx,
+			{ executing_command: 'exec', command_succeeded: 'ok' }
+		)
+		let step = await gen.next()
+		while (!step.done) step = await gen.next()
+
+		assert.deepEqual(calls, ['.\nsrc\nsrc/**\nsrc/*.js'])
+	})
+
+	it('prevents immediate repeat of read-only commands across turns until files change or @bash runs', async () => {
+		let searchCalls = 0
+		class FakeSearch {
+			constructor(_session, file) { this.file = file }
+			async *run() {
+				searchCalls++
+				return { data: `---boundary:@search---\nmatch ${searchCalls}\n---boundary---` }
+			}
+		}
+		const session = {
+			input: '',
+			_: { t: (k) => k, os: { exists: async () => false, executeCommand: async () => ({ code: 0, stdout: 'ok', stderr: '' }) } },
+			commandsRegistry: new Map([['search', FakeSearch]]),
+			logTrace: async () => {},
+		}
+		const ctx = { messages: [], extraSystemMessages: [], agentIterations: 0, singleShot: true }
+		const UI = { executing_command: 'exec', command_succeeded: 'ok', confirm_execute_command: 'confirm', skipped_command: 'skip', command_failed: 'fail' }
+
+		const runTurn = async (files, modifiedFiles = []) => {
+			const gen = processRequests(session, { files }, modifiedFiles, ctx, UI)
+			let step = await gen.next()
+			while (!step.done) step = await gen.next()
+		}
+
+		// Turn 1: executes search
+		await runTurn([{ filename: '@search', content: 'LLiMo' }])
+		assert.equal(searchCalls, 1)
+
+		// Turn 2: immediate repeat without file changes -> skipped with notice
+		await runTurn([{ filename: '@search', content: 'LLiMo' }])
+		assert.equal(searchCalls, 1)
+		assert.ok(session.input.includes('Already executed'))
+
+		// Turn 3: file modified -> cache invalidated -> executes again
+		await runTurn([{ filename: '@search', content: 'LLiMo' }], ['src/index.js'])
+		assert.equal(searchCalls, 2)
+
+		// Turn 4: @bash runs -> cache invalidated for subsequent turn
+		await runTurn([{ filename: '@bash', content: 'pnpm test' }])
+		await runTurn([{ filename: '@search', content: 'LLiMo' }])
+		assert.equal(searchCalls, 3)
+	})
 })
 
 describe('SessionStreamLoop session cost summary', () => {
