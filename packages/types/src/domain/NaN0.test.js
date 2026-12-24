@@ -483,5 +483,30 @@ describe('NaN0 parse and stringify', () => {
 				{ id: 'k3', text: 'C3' },
 			])
 		})
+
+		it('should round-trip array objects when first key is nested object, array, or multiline', () => {
+			const input = {
+				updatedAt: 1000,
+				models: [
+					{
+						pricing: { prompt: 0.06, completion: 0.33, speed: 92 },
+						cacheKey: 'id@provider',
+						id: 'llama-3.3-70b',
+						provider: 'hetzner',
+					},
+					{
+						tags: ['fast', 'open-weights'],
+						id: 'qwen-2.5',
+					},
+					{
+						description: 'Line one\nLine two',
+						id: 'multiline',
+					},
+				],
+			}
+			const str = NaN0.stringify(input)
+			const parsed = NaN0.parse(str)
+			assert.deepStrictEqual(parsed, input)
+		})
 	})
 })

@@ -512,7 +512,11 @@ export default class NaN0 {
 						? Object.keys(subValue).length > 0
 						: typeof subValue === 'string' && subValue.includes(this.NEW_LINE)
 
-				if (isSubComplex) {
+				if (isSubComplex && rest.length > 0) {
+					content = '-'
+					needsChildren = true
+					nodeType = 'object'
+				} else if (isSubComplex) {
 					if (typeof subValue === 'string' && subValue.includes(this.NEW_LINE)) {
 						content = `- ${subKey}: ${this.MULTILINE_START}`
 					} else {
@@ -555,6 +559,10 @@ export default class NaN0 {
 				)
 			} else if (nodeType === 'array') {
 				item.forEach((it) => this.addArrayItemToNode(itemNode, it, level + 1))
+			} else if (nodeType === 'object') {
+				Object.entries(item).forEach(([k, v]) =>
+					this.addValueToNode(itemNode, v, level + 1, k),
+				)
 			} else if (nodeType === 'complex') {
 				const entries = Object.entries(item)
 				const [firstKey, firstValue] = entries[0]
