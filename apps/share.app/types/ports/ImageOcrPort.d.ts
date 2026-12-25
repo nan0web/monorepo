@@ -29,12 +29,24 @@ export class ImageOcrPort {
         segments?: Array<object>;
     }>;
     /**
-     * Runs macOS Vision framework via Swift CLI.
+     * Resolves and caches the compiled macOS Vision OCR binary.
+     * @param {object} [deps]
+     * @param {string} [deps.cacheDir]
+     * @param {Function} [deps.execFile]
+     * @returns {Promise<string>} Path to compiled binary.
+     */
+    static _ensureMacVisionBinary(deps?: {
+        cacheDir?: string;
+        execFile?: Function;
+    }): Promise<string>;
+    /**
+     * Runs macOS Vision framework via cached compiled Swift binary (fallback to swift -e).
      * @param {string} filePath
      * @param {string} language
+     * @param {object} [deps]
      * @returns {Promise<{ text: string, markdown: string, language: string }>}
      */
-    static _runMacVision(filePath: string, language: string): Promise<{
+    static _runMacVision(filePath: string, language: string, deps?: object): Promise<{
         text: string;
         markdown: string;
         language: string;
