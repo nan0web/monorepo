@@ -1,8 +1,24 @@
 import os from 'node:os'
+import fs from 'node:fs'
+import path from 'node:path'
+import crypto from 'node:crypto'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 
 const execFileAsync = promisify(execFile)
+
+const MAC_VISION_SWIFT = [
+	'import Vision',
+	'import AppKit',
+	'let url = URL(fileURLWithPath: CommandLine.arguments[1])',
+	'guard let img = NSImage(contentsOf: url),',
+	'  let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil) else { exit(1) }',
+	'let req = VNRecognizeTextRequest()',
+	'req.recognitionLevel = .accurate',
+	'try VNImageRequestHandler(cgImage: cg).perform([req])',
+	'let lines = (req.results ?? []).compactMap { $0.topCandidates(1).first?.string }',
+	'print(lines.joined(separator: "\\n"))',
+].join('\n')
 
 /**
  * @typedef {'tiny' | 'fast' | 'turbo' | 'high'} QualityLevel
@@ -48,26 +64,52 @@ export class ImageOcrPort {
 	}
 
 	/**
-	 * Runs macOS Vision framework via Swift CLI.
+	 * Resolves and caches the compiled macOS Vision OCR binary.
+	 * @param {object} [deps]
+	 * @param {string} [deps.cacheDir]
+	 * @param {Function} [deps.execFile]
+	 * @returns {Promise<string>} Path to compiled binary.
+	 */
+	static async _ensureMacVisionBinary(deps = {}) {
+		const cacheDir = deps.cacheDir || path.join(os.homedir(), '.cache', 'nan0web', 'bin')
+		const execFn = deps.execFile || execFileAsync
+		const hash = crypto.createHash('sha256').update(MAC_VISION_SWIFT).digest('hex').slice(0, 12)
+		const binPath = path.join(cacheDir, `vision-ocr-${hash}`)
+
+		if (fs.existsSync(binPath)) return binPath
+
+		fs.mkdirSync(cacheDir, { recursive: true })
+		const id = `${process.pid}-${Date.now()}`
+		const srcPath = path.join(cacheDir, `vision-ocr-${hash}-${id}.swift`)
+		const tmpBinPath = path.join(cacheDir, `vision-ocr-${hash}-${id}.tmp`)
+
+		try {
+			fs.writeFileSync(srcPath, MAC_VISION_SWIFT, 'utf-8')
+			await execFn('swiftc', ['-O', srcPath, '-o', tmpBinPath])
+			fs.renameSync(tmpBinPath, binPath)
+			return binPath
+		} finally {
+			fs.rmSync(srcPath, { force: true })
+			fs.rmSync(tmpBinPath, { force: true })
+		}
+	}
+
+	/**
+	 * Runs macOS Vision framework via cached compiled Swift binary (fallback to swift -e).
 	 * @param {string} filePath
 	 * @param {string} language
+	 * @param {object} [deps]
 	 * @returns {Promise<{ text: string, markdown: string, language: string }>}
 	 */
-	static async _runMacVision(filePath, language) {
-		const swiftCode = [
-			'import Vision',
-			'import AppKit',
-			'let url = URL(fileURLWithPath: CommandLine.arguments[1])',
-			'guard let img = NSImage(contentsOf: url),',
-			'  let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil) else { exit(1) }',
-			'let req = VNRecognizeTextRequest()',
-			'req.recognitionLevel = .accurate',
-			'try VNImageRequestHandler(cgImage: cg).perform([req])',
-			'let lines = (req.results ?? []).compactMap { $0.topCandidates(1).first?.string }',
-			'print(lines.joined(separator: "\\n"))',
-		].join('\n')
-
-		const { stdout } = await execFileAsync('swift', ['-e', swiftCode, filePath])
+	static async _runMacVision(filePath, language, deps = {}) {
+		const execFn = deps.execFile || execFileAsync
+		let stdout = ''
+		try {
+			const binPath = await ImageOcrPort._ensureMacVisionBinary(deps)
+			;({ stdout } = await execFn(binPath, [filePath]))
+		} catch {
+			;({ stdout } = await execFn('swift', ['-e', MAC_VISION_SWIFT, filePath]))
+		}
 		const text = String(stdout || '').trim()
 		return { text, markdown: text, language }
 	}
