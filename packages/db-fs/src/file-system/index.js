@@ -4,7 +4,14 @@ import fsp from 'node:fs/promises'
 import { loadJSON, saveJSON, loadJSONAsync, saveJSONAsync } from './json.js'
 import { loadCSV, saveCSV, loadCSVAsync, saveCSVAsync } from './csv.js'
 import { loadTXT, saveTXT, loadTXTAsync, saveTXTAsync } from './txt.js'
-import { loadYAML, saveYAML, loadYAMLAsync, saveYAMLAsync } from './yaml.js'
+import {
+	loadYAML,
+	saveYAML,
+	loadYAMLAsync,
+	saveYAMLAsync,
+	parseYAML,
+	stringifyYAML,
+} from './yaml.js'
 import { loadMD, saveMD, loadMDAsync, saveMDAsync } from './md.js'
 import { loadNAN, saveNAN, loadNANAsync, saveNANAsync } from './nan.js'
 
@@ -150,6 +157,8 @@ export {
 	loadYAML,
 	loadYAMLAsync,
 	saveYAMLAsync,
+	parseYAML,
+	stringifyYAML,
 	loadMD,
 	saveMD,
 	loadMDAsync,

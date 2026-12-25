@@ -2,7 +2,7 @@ import { suite, it, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, writeFileSync, unlinkSync, mkdirSync, exists, rmdirSync } from 'node:fs'
 import path, { dirname } from 'node:path'
-import { loadYAML, saveYAML } from './yaml.js'
+import { loadYAML, saveYAML, parseYAML, stringifyYAML } from './yaml.js'
 import TestDir from '../test.js'
 
 const testDir = new TestDir('yaml-test-js')
@@ -61,5 +61,15 @@ suite('YAML Tests', () => {
 		writeFileSync(brokenYAML, 'name: John\n  age: 30')
 		const result = loadYAML(brokenYAML, true)
 		assert.strictEqual(result, null)
+	})
+
+	it('should parse YAML string using parseYAML', () => {
+		const result = parseYAML('name: John\nage: 30\n')
+		assert.deepStrictEqual(result, { name: 'John', age: 30 })
+	})
+
+	it('should serialize data using stringifyYAML', () => {
+		const result = stringifyYAML({ name: 'John', age: 30 })
+		assert.strictEqual(result, 'name: John\nage: 30\n')
 	})
 })

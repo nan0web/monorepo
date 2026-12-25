@@ -29,3 +29,15 @@ export function loadYAMLAsync(file: string, softError?: boolean): Promise<any>;
  * @returns {Promise<string>}
  */
 export function saveYAMLAsync(file: string, data: any): Promise<string>;
+/**
+ * Parses a YAML string into a JavaScript value.
+ * @param {string} text - YAML string to parse.
+ * @returns {*} Parsed YAML content.
+ */
+export function parseYAML(text: string): any;
+/**
+ * Serializes a JavaScript value into a YAML string.
+ * @param {*} data - Data to serialize.
+ * @returns {string} Stringified YAML.
+ */
+export function stringifyYAML(data: any): string;

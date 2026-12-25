@@ -61,4 +61,22 @@ async function saveYAMLAsync(file, data) {
 	return yaml
 }
 
-export { loadYAML, saveYAML, loadYAMLAsync, saveYAMLAsync }
+/**
+ * Parses a YAML string into a JavaScript value.
+ * @param {string} text - YAML string to parse.
+ * @returns {*} Parsed YAML content.
+ */
+function parseYAML(text) {
+	return YAML.parse(text)
+}
+
+/**
+ * Serializes a JavaScript value into a YAML string.
+ * @param {*} data - Data to serialize.
+ * @returns {string} Stringified YAML.
+ */
+function stringifyYAML(data) {
+	return YAML.stringify(data)
+}
+
+export { loadYAML, saveYAML, loadYAMLAsync, saveYAMLAsync, parseYAML, stringifyYAML }

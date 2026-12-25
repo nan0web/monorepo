@@ -26,6 +26,10 @@ export {
 	saveTXT,
 	loadNAN,
 	saveNAN,
+	loadYAML,
+	saveYAML,
+	parseYAML,
+	stringifyYAML,
 } from './file-system/index.js'
 
 export class DBwithFSDriver extends DB {
