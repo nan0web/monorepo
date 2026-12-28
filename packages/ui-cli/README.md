@@ -275,6 +275,54 @@ const p = await ask(ProgressBar({ UI: 'Downloading...', total: 100 }))
 p.update(100)
 p.success('Done')
 ```
+#### 4. Stopping, Clearing & Interaction with `show()` / `result()`
+
+Always stop or clear an active `progress()` indicator before yielding `show()` or `log()` to prevent stale progress lines from overlapping subsequent output:
+
+| Option | TTY Result | Non-TTY Result |
+| :--- | :--- | :--- |
+| `{ id, stop: 'success' }` | Prints `✔ <message>` and removes indicator | Logs `✔ <message>` |
+| `{ id, stop: 'error' }` | Prints `✖ <message>` (ignores `clear`/`transient`) | Logs `✖ <message>` |
+| `{ id, stop: 'hide' }` | Erases line completely and removes indicator | Silent |
+| `{ id, stop: true }` | Stops indicator (`✔` by default, or erased if `clear`/`transient`) | Logs `✔` (silent if `clear`/`transient`) |
+| `{ clear: true }` / `{ transient: true }` | Erases indicator on completion (`current >= total` or `stop: true`/`'success'`) | Silent (except `stop: 'error'`) |
+
+**How intents interact with active progress in `IntentDispatcher`:**
+
+- `show()` / `log()` call **`hideActiveProgress()`**, which only temporarily erases the terminal lines. It does **not** remove the indicator from `activeProgresses` or stop the render interval, so the spinner/bar redraws on the next tick and overlaps subsequent logs unless explicitly stopped.
+- `result()` / `ask()` call **`clearActiveProgress()`**, which stops the render interval, clears `activeProgresses`, and prints a final `✔` line for each non-transient indicator. Stopping explicitly before `result()` is still recommended so you control the final message, status, and whether a line remains.
+- Determinate bars (`total` defined) auto-stop when `current >= total`.
+
+How to stop or clear active progress before show() or result()?
+```js
+import { ModelAsApp } from '@nan0web/ui-cli'
+import { progress, show, result } from '@nan0web/ui'
+class MigrateApp extends ModelAsApp {
+	static UI = {
+		building: 'Building fresh tables...',
+		ready: 'Tables are ready',
+		failed: 'Migration failed',
+	}
+	async *run() {
+		// Start a transient indeterminate spinner
+		yield progress(MigrateApp.UI.building, 0, {
+			id: 'db-build',
+			type: 'spinner',
+			transient: true,
+		})
+		try {
+			// Stop/clear explicitly BEFORE show() so no stale line redraws
+			yield progress(MigrateApp.UI.ready, 0, { id: 'db-build', stop: 'hide' })
+			yield show(MigrateApp.UI.ready)
+			yield result({ status: 'ok' })
+		} catch (err) {
+			// Errors remain visible even when transient: true
+			yield progress(MigrateApp.UI.failed, 0, { id: 'db-build', stop: 'error' })
+			throw err
+		}
+	}
+}
+```
 ## One Logic, Many UI (Generators)
 
 OLMUI Applications are built using Async Generators.

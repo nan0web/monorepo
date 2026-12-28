@@ -222,6 +222,57 @@ yield {
 }
 ```
 
+#### Stopping, Clearing & Interaction with `show()` / `result()`
+
+Always stop or clear an active `progress()` indicator before yielding `show()` or `log()` to prevent stale progress lines from overlapping subsequent output:
+
+| Option | TTY Result | Non-TTY Result |
+| :--- | :--- | :--- |
+| `{ id, stop: 'success' }` | Prints `✔ <message>` and removes indicator | Logs `✔ <message>` |
+| `{ id, stop: 'error' }` | Prints `✖ <message>` (ignores `clear`/`transient`) | Logs `✖ <message>` |
+| `{ id, stop: 'hide' }` | Erases line completely and removes indicator | Silent |
+| `{ id, stop: true }` | Stops indicator (`✔` by default, or erased if `clear`/`transient`) | Logs `✔` (silent if `clear`/`transient`) |
+| `{ clear: true }` / `{ transient: true }` | Erases indicator on completion (`current >= total` or `stop: true`/`'success'`) | Silent (except `stop: 'error'`) |
+
+**How intents interact with active progress in `IntentDispatcher`:**
+
+- `show()` / `log()` call **`hideActiveProgress()`**, which only temporarily erases the lines without removing indicators from `activeProgresses` or stopping the render interval. The indicator will redraw on the next tick unless explicitly stopped first.
+- `result()` / `ask()` call **`clearActiveProgress()`**, which stops the render interval, clears `activeProgresses`, and prints a final `✔` line for each non-transient indicator. Stopping explicitly before `result()` is still recommended so you control the final message, status, and whether a line remains.
+- Determinate bars (`total` defined) auto-stop when `current >= total`.
+
+Recommended pattern inside `ModelAsApp.run()`:
+
+```js
+import { ModelAsApp } from '@nan0web/ui-cli'
+import { progress, show, result } from '@nan0web/ui'
+
+class MigrateApp extends ModelAsApp {
+	static UI = {
+		building: 'Building fresh tables...',
+		ready: 'Tables are ready',
+		failed: 'Migration failed',
+	}
+	async *run() {
+		yield progress(MigrateApp.UI.building, 0, {
+			id: 'db-build',
+			type: 'spinner',
+			transient: true,
+		})
+
+		try {
+			// Explicitly clear before show() so no stale line redraws
+			yield progress(MigrateApp.UI.ready, 0, { id: 'db-build', stop: 'hide' })
+			yield show(MigrateApp.UI.ready)
+			yield result({ status: 'ok' })
+		} catch (err) {
+			// stop: 'error' stays visible even when transient: true
+			yield progress(MigrateApp.UI.failed, 0, { id: 'db-build', stop: 'error' })
+			throw err
+		}
+	}
+}
+```
+
 #### Standalone CLI Usage (Outside Models)
 
 If you are developing a basic CLI script without the full OLMUI model architecture, you can invoke components directly:

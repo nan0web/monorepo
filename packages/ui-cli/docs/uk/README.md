@@ -276,6 +276,57 @@ class ExportApp extends ModelAsApp {
 }
 ```
 
+#### 4. Зупинка, очищення та взаємодія з `show()` / `result()`
+
+Завжди явно зупиняйте або очищуйте активний індикатор `progress()` перед `yield show(...)` або `yield log(...)`, щоб старі рядки прогресу не перекривали наступний вивід у терміналі:
+
+| Опція | Результат у TTY | Результат у Non-TTY |
+| :--- | :--- | :--- |
+| `{ id, stop: 'success' }` | Друкує `✔ <message>` та видаляє індикатор | Логує `✔ <message>` |
+| `{ id, stop: 'error' }` | Друкує `✖ <message>` (ігнорує `clear`/`transient`) | Логує `✖ <message>` |
+| `{ id, stop: 'hide' }` | Повністю стирає рядок та видаляє індикатор | Тихо |
+| `{ id, stop: true }` | Зупиняє індикатор (`✔` за замовчуванням, або стирає при `clear`/`transient`) | Логує `✔` (тихо при `clear`/`transient`) |
+| `{ clear: true }` / `{ transient: true }` | Стирає індикатор після завершення (`current >= total` або `stop: true`/`'success'`) | Тихо (крім `stop: 'error'`) |
+
+**Як інтенції взаємодіють з активним прогресом у `IntentDispatcher`:**
+
+- `show()` / `log()` викликають **`hideActiveProgress()`**, яка лише тимчасово стирає рядки в терміналі, але **не** видаляє індикатори з `activeProgresses` і **не** зупиняє таймер рендерингу. Якщо не зупинити прогрес явно, індикатор перемалюється на наступному тіку поверх/під логами.
+- `result()` / `ask()` викликають **`clearActiveProgress()`**, яка зупиняє таймер, очищає `activeProgresses` та друкує фінальний рядок `✔` для кожного індикатора без `clear: true` / `transient: true`. Проте явна зупинка перед `result()` все одно рекомендована для контролю фінального тексту та статусу.
+- Детерміновані бари (із заданим `total`) завершуються автоматично при `current >= total`.
+
+Рекомендований патерн у `ModelAsApp.run()`:
+
+```js
+import { ModelAsApp } from '@nan0web/ui-cli'
+import { progress, show, result } from '@nan0web/ui'
+
+class MigrateApp extends ModelAsApp {
+	static UI = {
+		building: 'Створення нових таблиць...',
+		ready: 'Таблиці готові',
+		failed: 'Помилка міграції',
+	}
+	async *run() {
+		yield progress(MigrateApp.UI.building, 0, {
+			id: 'db-build',
+			type: 'spinner',
+			transient: true,
+		})
+
+		try {
+			// Явне очищення перед show(), щоб рядок прогресу не перемальовувався
+			yield progress(MigrateApp.UI.ready, 0, { id: 'db-build', stop: 'hide' })
+			yield show(MigrateApp.UI.ready)
+			yield result({ status: 'ok' })
+		} catch (err) {
+			// stop: 'error' залишається видимим навіть за transient: true
+			yield progress(MigrateApp.UI.failed, 0, { id: 'db-build', stop: 'error' })
+			throw err
+		}
+	}
+}
+```
+
 #### Автономне використання в CLI (Поза OLMUI моделями)
 
 Якщо ви розробляєте простий CLI-скрипт без архітектури OLMUI, ви можете викликати компоненти напряму:

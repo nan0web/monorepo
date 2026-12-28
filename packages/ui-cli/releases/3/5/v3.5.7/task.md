@@ -24,3 +24,7 @@ locale: "uk"
 - `[MODIFY]` `src/domain/prompt/ProgressBarModel.js`
 - `[MODIFY]` `src/ui/core/IntentDispatcher.js`
 - `[MODIFY]` `package.json`
+- `[MODIFY]` `src/README.md.js`
+- `[MODIFY]` `README.md`
+- `[MODIFY]` `docs/en/README.md`
+- `[MODIFY]` `docs/uk/README.md`
