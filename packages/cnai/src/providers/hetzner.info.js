@@ -7,19 +7,38 @@ import { HETZNER_PRICING } from './hetzner.pricing.js'
  * Base URL: https://inference.hetzner.com/v1
  */
 const HETZNER_MODELS_DATA = {
-	'Qwen/Qwen3.6-35B-A3B-FP8': {
-		context_length: 32_768,
+	'Aleph-Alpha/Bienenelfe-1': {
+		context_length: 262_144,
 		maximum_output: 8_192,
-		pricing: { prompt: 0, completion: 0 },
+		supports_tools: true,
+		volume: 78e9,
+	},
+	'Aleph-Alpha/Kolibri-1': {
+		context_length: 262_144,
+		maximum_output: 8_192,
+		supports_tools: true,
+		volume: 78e9,
+	},
+	'BAAI/bge-m3': {
+		context_length: 8_192,
+		maximum_output: 8_192,
+		supports_tools: false,
+	},
+	'zai-org/GLM-5.3': {
+		context_length: 1_048_576,
+		maximum_output: 8_192,
+		supports_tools: true,
+	},
+	'zai-org/GLM-5.3-Flash': {
+		context_length: 1_048_576,
+		maximum_output: 8_192,
+		supports_tools: true,
+	},
+	'Qwen/Qwen4-35B-A3B': {
+		context_length: 1_048_576,
+		maximum_output: 8_192,
 		supports_tools: true,
 		volume: 35e9,
-	},
-	'meta-llama/Llama-3.3-70B-Instruct': {
-		context_length: 128_000,
-		maximum_output: 8_192,
-		pricing: { prompt: 0, completion: 0 },
-		supports_tools: true,
-		volume: 70e9,
 	},
 }
 
@@ -92,15 +111,40 @@ function makeFlat(models = []) {
 
 export default {
 	makeFlat,
-	freeModels: [
+	freeModels: [],
+	models: [
 		{
-			id: 'Qwen/Qwen3.6-35B-A3B-FP8',
+			id: 'Aleph-Alpha/Bienenelfe-1',
 			object: 'model',
 			created: 0,
 			owned_by: 'Hetzner',
 		},
 		{
-			id: 'meta-llama/Llama-3.3-70B-Instruct',
+			id: 'Aleph-Alpha/Kolibri-1',
+			object: 'model',
+			created: 0,
+			owned_by: 'Hetzner',
+		},
+		{
+			id: 'BAAI/bge-m3',
+			object: 'model',
+			created: 0,
+			owned_by: 'Hetzner',
+		},
+		{
+			id: 'zai-org/GLM-5.3',
+			object: 'model',
+			created: 0,
+			owned_by: 'Hetzner',
+		},
+		{
+			id: 'zai-org/GLM-5.3-Flash',
+			object: 'model',
+			created: 0,
+			owned_by: 'Hetzner',
+		},
+		{
+			id: 'Qwen/Qwen4-35B-A3B',
 			object: 'model',
 			created: 0,
 			owned_by: 'Hetzner',

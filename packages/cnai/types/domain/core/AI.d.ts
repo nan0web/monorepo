@@ -94,7 +94,10 @@ export class AI {
      * @returns {Promise<any>}
      */
     getProvider(provider: string): Promise<any>;
-    streamText(model: any, messages: any, options?: {}): Promise<import("ai").StreamTextResult<import("ai").ToolSet, never>>;
+    streamText(model: any, messages: any, options?: {}): Promise<import("ai").StreamTextResult<import("ai").ToolSet, never> & {
+        usedModel: string;
+        usedProvider: string;
+    }>;
     /** @returns {AsyncGenerator<string, {text: string, usage: Usage, usedModel: string, usedProvider: string}>} */
     streamTextGenerator(model: any, messages: any, options?: {}): AsyncGenerator<string, {
         text: string;

@@ -26,6 +26,7 @@ const RATE_LIMIT_PATTERNS = ['429', 'too many', 'traffic', 'limit exceeded', 'ra
  * @property {(event: FallbackEvent) => void} [onFallback]
  * @property {()=>void} [onFinish]
  * @property {()=>void} [onAbort]
+ * @property {boolean} [fallback=false]
  */
 
 /**
@@ -86,8 +87,12 @@ function buildCacheOptions(model, system, messages, options) {
 export function buildSdkParams(provider, model, messages, options = {}) {
 	const { tools, maxSteps, system, allowSystemInMessages = true } = options
 	const cached = buildCacheOptions(model, system, messages, options)
+	const sdkModel =
+		model?.provider === 'hetzner' && typeof provider?.chat === 'function'
+			? provider.chat(model.id)
+			: provider(model.id)
 	return {
-		model: provider(model.id),
+		model: sdkModel,
 		messages: cached.messages,
 		system,
 		allowSystemInMessages,
@@ -112,6 +117,7 @@ export function buildSdkParams(provider, model, messages, options = {}) {
  * @param {(provider: any, model: ModelInfo) => Promise<T>} params.executor
  * @param {(event: RetryEvent) => void} [params.onRetry]
  * @param {(event: FallbackEvent) => void} [params.onFallback]
+ * @param {boolean} [params.fallback=false]
  * @returns {Promise<T>}
  */
 export async function executeWithFallback({
@@ -125,6 +131,7 @@ export async function executeWithFallback({
 	executor,
 	onRetry,
 	onFallback,
+	fallback = false,
 }) {
 	let currentModel = model
 	let attempts = rateLimitRetries
@@ -144,6 +151,8 @@ export async function executeWithFallback({
 				}
 				continue
 			}
+
+			if (!fallback) throw err
 
 			const currentKey = `${currentModel.id}@${currentModel.provider}`
 			triedModels.add(currentKey)

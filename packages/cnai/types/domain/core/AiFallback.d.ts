@@ -21,9 +21,10 @@ export function buildSdkParams(provider: any, model: ModelInfo, messages: import
  * @param {(provider: any, model: ModelInfo) => Promise<T>} params.executor
  * @param {(event: RetryEvent) => void} [params.onRetry]
  * @param {(event: FallbackEvent) => void} [params.onFallback]
+ * @param {boolean} [params.fallback=false]
  * @returns {Promise<T>}
  */
-export function executeWithFallback<T>({ model, messages, getProvider, buildFallbackQueue, blacklistModel, rateLimitRetries, rateLimitDelayMs, executor, onRetry, onFallback, }: {
+export function executeWithFallback<T>({ model, messages, getProvider, buildFallbackQueue, blacklistModel, rateLimitRetries, rateLimitDelayMs, executor, onRetry, onFallback, fallback, }: {
     model: ModelInfo;
     messages: import("ai").ModelMessage[];
     getProvider: (provider: string) => Promise<any>;
@@ -34,6 +35,7 @@ export function executeWithFallback<T>({ model, messages, getProvider, buildFall
     executor: (provider: any, model: ModelInfo) => Promise<T>;
     onRetry?: (event: RetryEvent) => void;
     onFallback?: (event: FallbackEvent) => void;
+    fallback?: boolean;
 }): Promise<T>;
 export type RetryEvent = {
     model: ModelInfo;
@@ -54,5 +56,6 @@ export type StreamOptions = {
     onFallback?: (event: FallbackEvent) => void;
     onFinish?: () => void;
     onAbort?: () => void;
+    fallback?: boolean;
 };
 import { ModelInfo } from './ModelInfo.js';

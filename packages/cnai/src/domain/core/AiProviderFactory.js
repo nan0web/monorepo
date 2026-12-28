@@ -96,10 +96,11 @@ export async function createAiProvider(provider, env = process.env) {
 		}
 		case 'hetzner': {
 			const { createOpenAI } = await import('@ai-sdk/openai')
-			return createOpenAI({
+			const openai = createOpenAI({
 				apiKey: env.HETZNER_API_TOKEN || env.HETZNER_API_KEY,
 				baseURL: 'https://inference.hetzner.com/v1',
 			})
+			return Object.assign((modelId) => openai.chat(modelId), openai)
 		}
 		default:
 			throw new ModelError({

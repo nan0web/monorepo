@@ -204,6 +204,7 @@ export class AI {
 			blacklistModel: (k) => this.#blacklistedModels.add(k),
 			rateLimitRetries: this.strategy.rateLimitRetries || 0,
 			rateLimitDelayMs: this.strategy.rateLimitDelayMs || 0,
+			fallback: Boolean(options.fallback),
 			executor,
 			onRetry: options.onRetry,
 			onFallback: options.onFallback,
@@ -228,7 +229,10 @@ export class AI {
 					onAbort,
 				})
 				await new Promise((r) => setTimeout(r, 0))
-				return res
+				return Object.assign(res, {
+					usedModel: currentModel.id,
+					usedProvider: currentModel.provider,
+				})
 			},
 			options
 		)
@@ -247,8 +251,8 @@ export class AI {
 		return {
 			text: fullText,
 			usage: AI.normalizeUsage(usage, providerMetadata),
-			usedModel: model?.id,
-			usedProvider: model?.provider,
+			usedModel: streamResult.usedModel || model?.id,
+			usedProvider: streamResult.usedProvider || model?.provider,
 		}
 	}
 

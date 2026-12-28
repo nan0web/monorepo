@@ -1,6 +1,7 @@
 declare namespace _default {
     export { makeFlat };
-    export let freeModels: {
+    export let freeModels: any[];
+    export let models: {
         id: string;
         object: string;
         created: number;

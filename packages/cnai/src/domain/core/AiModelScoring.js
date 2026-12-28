@@ -103,6 +103,7 @@ export function buildFallbackQueue(
 ) {
 	const scores = new Map()
 	const candidates = Array.from(models).filter((info) => {
+		if (!info?.provider) return false
 		const cacheKey = info.id + '@' + info.provider
 		if (triedModels.has(cacheKey) || blacklistedModels.has(cacheKey)) return false
 		const score = computeModelScore(info, strategy, estimatedTokens)

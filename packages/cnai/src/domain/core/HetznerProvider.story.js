@@ -29,29 +29,35 @@ describe('Scenario: Hetzner AI Inference Integration (OLMUI)', () => {
 		}
 	})
 
-	it('3. hetzner.info provides static free models and makeFlat mapping', () => {
-		const flatModels = HetznerInfo.makeFlat(HetznerInfo.freeModels)
+	it('3. hetzner.info has no freeModels and maps static models via makeFlat', () => {
+		assert.deepEqual(HetznerInfo.freeModels, [])
+		const flatModels = HetznerInfo.makeFlat(HetznerInfo.models)
 		assert.ok(Array.isArray(flatModels))
-		assert.ok(flatModels.length >= 2)
+		assert.ok(flatModels.length >= 6)
 
-		const qwen = flatModels.find((m) => m.id === 'Qwen/Qwen3.6-35B-A3B-FP8')
+		const qwen = flatModels.find((m) => m.id === 'Qwen/Qwen4-35B-A3B')
 		assert.ok(qwen)
 		assert.equal(qwen.provider, 'hetzner')
 		assert.equal(qwen.volume, 35e9)
 		assert.equal(qwen.supports_tools, true)
-		assert.equal(qwen.pricing.prompt, 0)
+		assert.ok(qwen.pricing.prompt > 0)
+
+		const bienenelfe = flatModels.find((m) => m.id === 'Aleph-Alpha/Bienenelfe-1')
+		assert.ok(bienenelfe)
+		assert.equal(bienenelfe.context_length, 262_144)
 	})
 
-	it('4. AI instantiates OpenAI-compatible provider for Hetzner', async () => {
+	it('4. AI instantiates OpenAI-compatible chat provider for Hetzner', async () => {
 		const originalToken = process.env.HETZNER_API_TOKEN
 		try {
 			process.env.HETZNER_API_TOKEN = 'mock-hetzner-token'
 			const ai = new AI()
 			const provider = await ai.getProvider('hetzner')
 			assert.ok(typeof provider === 'function')
-			const model = provider('Qwen/Qwen3.6-35B-A3B-FP8')
+			const model = provider('zai-org/GLM-5.3')
 			assert.ok(model)
-			assert.equal(model.modelId, 'Qwen/Qwen3.6-35B-A3B-FP8')
+			assert.equal(model.modelId, 'zai-org/GLM-5.3')
+			assert.equal(model.provider, 'openai.chat')
 		} finally {
 			if (originalToken !== undefined) process.env.HETZNER_API_TOKEN = originalToken
 			else delete process.env.HETZNER_API_TOKEN

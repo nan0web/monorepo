@@ -88,6 +88,7 @@ async function runDemo() {
 При розробці нових Data Models або розширенні існуючих:
 
 - ✅ **Обов'язково** робіть `static fieldName = { help: '...', default: ... }`.
+- ✅ **Zero-Value Defaults:** усі булеві поля моделей за замовчуванням мають бути `false` (наприклад, `skipValidate: false` замість `requireValidate: true`).
 - ✅ **Обов'язково** використовуйте `JSDoc` **всередині конструктора** (`/** @type {Type} */ this.field`), щоб типізувати поля без створення JS class fields.
 - ❌ **ЗАБОРОНЕНО** ініціалізувати поля об'єкта поза конструктором (напр. `field = 'val'`), оскільки це перезаписує дані від `super(data)`.
 - ❌ **ЗАБОРОНЕНО** хардкодити `prompt` або `ask({ message: 'Enter email' })` вручну, якщо можна використати підхід через `generateForm({ schema: Model })`.
