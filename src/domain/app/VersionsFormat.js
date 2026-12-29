@@ -201,13 +201,16 @@ export function formatPackageReport(report, options) {
 	const c = (code, text) => (color ? `${code}${text}${Logger.RESET}` : text)
 	const missing = t(ui.missing)
 	const nameStr = c(Logger.MAGENTA, report.name)
-	const localStr = report.version.local ? c(Logger.GREEN, report.version.local) : c(Logger.YELLOW, missing)
-	const npmStr = report.version.npm ? c(Logger.GREEN, report.version.npm) : c(Logger.YELLOW, missing)
+	const { local, npm } = report.version
+	const syncedDirty = Boolean(local && npm && local === npm && !report.git.clean)
+	const npmBehind = Boolean(local && npm && compareSemver(local, npm) < 0)
+	const localStr = local ? c(syncedDirty ? Logger.RED : Logger.GREEN, local) : c(Logger.YELLOW, missing)
+	const npmStr = npm ? c(npmBehind ? Logger.YELLOW : Logger.GREEN, npm) : c(Logger.YELLOW, missing)
 	const lines = ['', t(ui.versionLine, { name: nameStr, local: localStr, npm: npmStr }), '']
 
 	lines.push(t(ui.gitStatusHeader, { name: nameStr }))
 	if (report.git.clean) {
-		lines.push(t(ui.cleanWorktree))
+		lines.push(c(Logger.GREEN, t(ui.cleanWorktree)))
 	} else {
 		lines.push(` ${c(Logger.DIM, t(ui.swLegend))}`)
 		for (const f of report.git.files) lines.push(` ${f.x}${f.y} ${f.file}`)
@@ -221,5 +224,112 @@ export function formatPackageReport(report, options) {
 	const docLines = formatMajorGroups(report.releasesByMajor)
 	lines.push(...(docLines.length ? docLines : [t(ui.noReleaseDocs)]))
 
+	return lines.join('\n')
+}
+
+/**
+ * @typedef {Object} VersionsHelpUI
+ * @property {string} title
+ * @property {string} usageHeader
+ * @property {string} optionsHeader
+ * @property {string} examplesHeader
+ * @property {string} helpOption
+ */
+
+/**
+ * @typedef {Object} FormatHelpOptions
+ * @property {(key: string, vars?: Record<string, string | number>) => string} t
+ * @property {VersionsHelpUI} ui
+ * @property {Record<string, any>} model
+ */
+
+/**
+ * Format a single package report using a placeholder template.
+ * Supported: `{name}`, `{dir}`, `{kind}`, `{local}`, `{npm}`, `{status}`, `{flags}`.
+ * @param {PackageReport} report
+ * @param {string} template
+ * @returns {string}
+ */
+export function formatPackageTemplate(report, template) {
+	/** @type {Record<string, string>} */
+	const vars = {
+		name: report.name,
+		dir: report.dir,
+		kind: report.kind,
+		local: report.version.local,
+		npm: report.version.npm,
+		status: report.version.status,
+		flags: report.flags.join(','),
+	}
+	return String(template).replace(/\{(\w+)\}/g, (_, key) => vars[key] ?? `{${key}}`)
+}
+
+/**
+ * Format pnpm publish and git tag/push commands for package reports.
+ * Adds a `# <dir> (<npm> -> <local>)` header per package and comments out commands for dirty worktrees.
+ * @param {PackageReport[]} packages
+ * @returns {string}
+ */
+export function formatPnpmScript(packages) {
+	/** @type {string[]} */
+	const lines = []
+	for (const p of packages) {
+		/** @type {string[]} */
+		const cmds = []
+		if (!p.private && p.version.status !== 'synced') {
+			cmds.push(`pnpm --filter ${p.name} publish --access public`)
+		}
+		if (p.version.local && p.flags.includes('missing-tag')) {
+			const tag = `${p.name}@${p.version.local}`
+			cmds.push(`git tag ${tag}`, `git push origin ${tag}`)
+		}
+		if (!cmds.length) continue
+		const ver =
+			p.version.status === 'synced'
+				? p.version.local
+				: `${p.version.npm || 'missing'} -> ${p.version.local}`
+		const dirty = !p.git.clean
+		const meta = dirty ? `${ver}, dirty worktree` : ver
+		lines.push(`# ${p.dir} (${meta})`)
+		for (const cmd of cmds) lines.push(dirty ? `# ${cmd}` : cmd)
+	}
+	return lines.join('\n')
+}
+
+/**
+ * Format CLI help text for VersionsApp from its static field descriptors.
+ * @param {FormatHelpOptions} options
+ * @returns {string}
+ */
+export function formatVersionsHelp({ t, ui, model }) {
+	const name = model.alias || 'versions'
+	const options = [
+		['  --json', model.json?.help],
+		['  --out <path>', model.out?.help],
+		['  --format <tpl>', model.format?.help],
+		['  --pnpm', model.pnpm?.help],
+		['  --unpublished', model.unpublished?.help],
+		['  --updates', model.updates?.help],
+		['  --exclude <list>', model.exclude?.help],
+		['  --dirty', model.dirty?.help],
+		['  --offline', model.offline?.help],
+		['  --no-color', model.color?.help],
+		['  --help, -h', ui.helpOption],
+	]
+	const lines = [
+		t(ui.title),
+		'',
+		`${t(ui.usageHeader)} pnpm ${name} [targets...] [options]`,
+		`       pnpm ${name} help`,
+		'',
+		`${t(ui.optionsHeader)}`,
+		...options.map(([flag, desc]) => `${flag.padEnd(20)}${t(String(desc || ''))}`),
+		'',
+		t(ui.examplesHeader),
+		`  pnpm ${name}`,
+		`  pnpm ${name} types i18n`,
+		`  pnpm ${name} --dirty --offline`,
+		`  pnpm ${name} --unpublished --json --out reports/versions.json`,
+	]
 	return lines.join('\n')
 }

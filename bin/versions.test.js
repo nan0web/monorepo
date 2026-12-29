@@ -1,8 +1,10 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import DB from '@nan0web/db'
+import Logger from '@nan0web/log'
 import { VersionsApp } from '../src/domain/app/VersionsApp.js'
 import { VersionsPort } from '../src/ports/VersionsPort.js'
+import { NodeVersionsAdapter } from '../src/infra/NodeVersionsAdapter.js'
 import {
 	compareSemver,
 	groupByMajor,
@@ -10,6 +12,7 @@ import {
 	parseGitTags,
 	computeFlags,
 	formatPackageReport,
+	formatPnpmScript,
 } from '../src/domain/app/VersionsFormat.js'
 
 /**
@@ -152,6 +155,53 @@ describe('VersionsApp (bin/versions.js)', () => {
 			' - v1.7.6 v1.7.5',
 		].join('\n')
 		assert.equal(out, expected)
+	})
+
+	it('colors versions and clean worktree according to status rules', () => {
+		const prevTTY = process.stdout.isTTY
+		process.stdout.isTTY = true
+		try {
+			assert.notEqual(Logger.GREEN, '')
+			const base = {
+				name: '@nan0web/db-fs',
+				dir: 'packages/db-fs',
+				kind: 'package',
+				private: false,
+				git: { clean: true, files: [], tagsByMajor: {} },
+				releasesByMajor: {},
+				flags: [],
+			}
+
+			// npm < current version -> yellow color for npm, green for clean worktree
+			const aheadOut = formatPackageReport(
+				{ ...base, version: { local: '3.6.6', npm: '3.6.5', status: 'mismatch' } },
+				{ color: true, t: testT, ui: VersionsApp.UI }
+			)
+			assert.ok(aheadOut.includes(`${Logger.GREEN}3.6.6${Logger.RESET}`))
+			assert.ok(aheadOut.includes(`${Logger.YELLOW}3.6.5${Logger.RESET}`))
+			assert.ok(aheadOut.includes(`${Logger.GREEN} + clean worktree${Logger.RESET}`))
+
+			// npm === current version & clean tree -> green color for both versions
+			const syncedCleanOut = formatPackageReport(
+				{ ...base, version: { local: '3.6.5', npm: '3.6.5', status: 'synced' } },
+				{ color: true, t: testT, ui: VersionsApp.UI }
+			)
+			assert.ok(syncedCleanOut.includes(`${Logger.GREEN}3.6.5${Logger.RESET} | npm ${Logger.GREEN}3.6.5${Logger.RESET}`))
+			assert.ok(syncedCleanOut.includes(`${Logger.GREEN} + clean worktree${Logger.RESET}`))
+
+			// npm === current version & dirty tree -> red color for current version
+			const syncedDirtyOut = formatPackageReport(
+				{
+					...base,
+					version: { local: '3.6.5', npm: '3.6.5', status: 'synced' },
+					git: { clean: false, files: [{ x: '·', y: 'M', file: 'package.json' }], tagsByMajor: {} },
+				},
+				{ color: true, t: testT, ui: VersionsApp.UI }
+			)
+			assert.ok(syncedDirtyOut.includes(`${Logger.RED}3.6.5${Logger.RESET} | npm ${Logger.GREEN}3.6.5${Logger.RESET}`))
+		} finally {
+			process.stdout.isTTY = prevTTY
+		}
 	})
 
 	it('checks multiple requested packages and returns structured JSON data', async () => {
@@ -322,5 +372,438 @@ describe('VersionsApp (bin/versions.js)', () => {
 		assert.equal(progresses[0].value, 0)
 		assert.equal(progresses[0].options.total, 1)
 		assert.equal(progresses[1].options.stop, 'hide')
+	})
+
+	it('clears progress bar on completion when scanning multiple packages', async () => {
+		const db = new DB({
+			predefined: [
+				['packages/a/package.json', { name: '@nan0web/a', version: '1.0.0' }],
+				['packages/b/package.json', { name: '@nan0web/b', version: '1.0.0' }],
+			],
+		})
+		await db.connect()
+
+		const app = new VersionsApp(
+			{ unpublished: true, pnpm: true },
+			{
+				db,
+				port: createMockPort({
+					versions: { '@nan0web/a': '1.0.0', '@nan0web/b': '1.0.0' },
+				}),
+			}
+		)
+
+		const progresses = []
+		const gen = app.run()
+		let step = await gen.next()
+		while (!step.done) {
+			if (step.value?.type === 'progress') progresses.push(step.value)
+			step = await gen.next()
+		}
+
+		const lastUpdate = progresses[progresses.length - 2]
+		assert.ok(lastUpdate, 'expected progress update before stop: hide')
+		assert.equal(
+			Boolean(lastUpdate.options.clear || lastUpdate.value < lastUpdate.options.total),
+			true,
+			'final progress update must clear instead of persisting 100% line'
+		)
+	})
+
+	it('shows help and skips scanning for --help, -h, and help target', async () => {
+		let portCalls = 0
+		const spyPort = Object.assign(new VersionsPort(), {
+			async gitStatus() {
+				portCalls++
+				return ''
+			},
+			async gitTags() {
+				portCalls++
+				return ''
+			},
+			async npmVersion() {
+				portCalls++
+				return ''
+			},
+		})
+		const db = new DB({
+			predefined: [['packages/types/package.json', { name: '@nan0web/types', version: '3.5.0' }]],
+		})
+		await db.connect()
+
+		const cases = [{ _argv: ['--help'] }, { _argv: ['-h'] }, { targets: ['help'] }]
+		for (const input of cases) {
+			const app = new VersionsApp(input, { db, port: spyPort })
+			const yielded = []
+			const gen = app.run()
+			let step = await gen.next()
+			while (!step.done) {
+				yielded.push(step.value)
+				step = await gen.next()
+			}
+			const shown = yielded.find((i) => i?.type === 'show')
+			assert.ok(shown, `expected help show intent for ${JSON.stringify(input)}`)
+			assert.match(shown.message, /Usage:.*versions/)
+			assert.match(shown.message, /--json/)
+			assert.match(shown.message, /--out/)
+			assert.match(shown.message, /--unpublished/)
+			assert.match(shown.message, /--dirty/)
+			assert.match(shown.message, /--offline/)
+			assert.match(shown.message, /--no-color/)
+			assert.match(shown.message, /--help, -h/)
+			assert.match(shown.message, /pnpm versions/)
+		}
+		assert.equal(portCalls, 0, 'help must not call git or npm')
+	})
+
+	it('skips npmVersion for clean packages when --dirty is set', async () => {
+		const queried = []
+		const db = new DB({
+			predefined: [
+				['packages/clean-a/package.json', { name: '@nan0web/clean-a', version: '1.0.0' }],
+				['packages/clean-b/package.json', { name: '@nan0web/clean-b', version: '1.0.0' }],
+				['packages/dirty-c/package.json', { name: '@nan0web/dirty-c', version: '1.0.0' }],
+			],
+		})
+		await db.connect()
+
+		const port = Object.assign(new VersionsPort(), {
+			async gitStatus() {
+				return ' M packages/dirty-c/package.json\n'
+			},
+			async gitTags() {
+				return ''
+			},
+			async npmVersion(name) {
+				queried.push(name)
+				return '1.0.0'
+			},
+		})
+
+		const app = new VersionsApp({ dirty: true, json: true }, { db, port })
+		const gen = app.run()
+		let step = await gen.next()
+		while (!step.done) step = await gen.next()
+
+		assert.deepEqual(queried, ['@nan0web/dirty-c'])
+	})
+
+	it('queries packages concurrently with bounded pool', async () => {
+		const total = 15
+		const entries = Array.from({ length: total }, (_, i) => [
+			`packages/pkg-${String(i).padStart(2, '0')}/package.json`,
+			{ name: `@nan0web/pkg-${i}`, version: '1.0.0' },
+		])
+		const db = new DB({ predefined: entries })
+		await db.connect()
+
+		let inFlight = 0
+		let maxInFlight = 0
+		const port = Object.assign(new VersionsPort(), {
+			async gitStatus() {
+				return ''
+			},
+			async gitTags() {
+				return ''
+			},
+			async npmVersion() {
+				inFlight++
+				if (inFlight > maxInFlight) maxInFlight = inFlight
+				await new Promise((r) => setTimeout(r, 15))
+				inFlight--
+				return '1.0.0'
+			},
+		})
+
+		const app = new VersionsApp({ json: true }, { db, port })
+		const gen = app.run()
+		let step = await gen.next()
+		while (!step.done) step = await gen.next()
+
+		assert.ok(maxInFlight > 1, `expected parallel requests, got maxInFlight=${maxInFlight}`)
+		assert.ok(maxInFlight <= 10, `expected bounded pool <= 10, got maxInFlight=${maxInFlight}`)
+		assert.equal((step.value?.data || step.value).summary.total, total)
+	})
+
+	it('NodeVersionsAdapter.npmVersion uses fetch first and falls back only when needed', async () => {
+		let fallbackCalls = 0
+		const adapterOk = new NodeVersionsAdapter({
+			fetchFn: async (url) => {
+				assert.equal(url, 'https://registry.npmjs.org/%40nan0web%2Ftypes/latest')
+				return new Response(JSON.stringify({ version: '3.5.0' }), { status: 200 })
+			},
+			execFallback: async () => {
+				fallbackCalls++
+				return '9.9.9'
+			},
+		})
+		assert.equal(await adapterOk.npmVersion('@nan0web/types'), '3.5.0')
+		assert.equal(fallbackCalls, 0)
+
+		const adapter404 = new NodeVersionsAdapter({
+			fetchFn: async () => new Response('Not found', { status: 404 }),
+			execFallback: async () => {
+				fallbackCalls++
+				return '9.9.9'
+			},
+		})
+		assert.equal(await adapter404.npmVersion('@nan0web/missing'), '')
+		assert.equal(fallbackCalls, 0)
+
+		const adapterAuth = new NodeVersionsAdapter({
+			fetchFn: async () => new Response('Unauthorized', { status: 401 }),
+			execFallback: async () => {
+				fallbackCalls++
+				return '1.2.3'
+			},
+		})
+		assert.equal(await adapterAuth.npmVersion('@nan0web/private-pkg'), '1.2.3')
+		assert.equal(fallbackCalls, 1)
+	})
+
+	it('formats matching packages with --format template', async () => {
+		const db = new DB({
+			predefined: [
+				['packages/types/package.json', { name: '@nan0web/types', version: '3.5.0' }],
+				['packages/i18n/package.json', { name: '@nan0web/i18n', version: '3.4.3' }],
+			],
+		})
+		await db.connect()
+
+		const app = new VersionsApp(
+			{
+				unpublished: true,
+				format: 'pnpm --filter {name} publish --access public',
+				json: false,
+			},
+			{
+				db,
+				port: createMockPort({
+					tags: '@nan0web/types@3.5.0\n',
+					versions: { '@nan0web/types': '3.5.0', '@nan0web/i18n': '3.4.1' },
+				}),
+			}
+		)
+
+		const yielded = []
+		const gen = app.run()
+		let step = await gen.next()
+		while (!step.done) {
+			yielded.push(step.value)
+			step = await gen.next()
+		}
+
+		const shown = yielded.find((i) => i?.type === 'show')
+		assert.ok(shown, 'expected a show intent')
+		assert.equal(shown.message, 'pnpm --filter @nan0web/i18n publish --access public')
+	})
+
+	it('formats pnpm publish and git tag/push commands for --pnpm', () => {
+		const packages = [
+			{
+				name: '@nan0web/types',
+				dir: 'packages/types',
+				kind: 'package',
+				private: false,
+				version: { local: '3.5.2', npm: '3.5.0', status: 'mismatch' },
+				git: { clean: true, files: [], tagsByMajor: { 3: ['@nan0web/types@3.5.2'] } },
+				releasesByMajor: {},
+				flags: ['ahead-of-npm'],
+			},
+			{
+				name: '@nan0web/llimo.v3',
+				dir: 'apps/llimo.v3',
+				kind: 'app',
+				private: false,
+				version: { local: '3.6.3', npm: '', status: 'unpublished' },
+				git: { clean: false, files: [], tagsByMajor: { 3: ['@nan0web/llimo.v3@3.6.1'] } },
+				releasesByMajor: {},
+				flags: ['unpublished', 'missing-tag', 'dirty'],
+			},
+			{
+				name: '@nan0web/synced-untagged',
+				dir: 'packages/synced-untagged',
+				kind: 'package',
+				private: false,
+				version: { local: '1.0.0', npm: '1.0.0', status: 'synced' },
+				git: { clean: true, files: [], tagsByMajor: {} },
+				releasesByMajor: {},
+				flags: ['missing-tag'],
+			},
+			{
+				name: '@nan0web/private-pkg',
+				dir: 'packages/private-pkg',
+				kind: 'package',
+				private: true,
+				version: { local: '1.0.0', npm: '', status: 'unpublished' },
+				git: { clean: true, files: [], tagsByMajor: {} },
+				releasesByMajor: {},
+				flags: ['unpublished', 'missing-tag'],
+			},
+		]
+
+		assert.equal(
+			formatPnpmScript(packages),
+			[
+				'# packages/types (3.5.0 -> 3.5.2)',
+				'pnpm --filter @nan0web/types publish --access public',
+				'# apps/llimo.v3 (missing -> 3.6.3, dirty worktree)',
+				'# pnpm --filter @nan0web/llimo.v3 publish --access public',
+				'# git tag @nan0web/llimo.v3@3.6.3',
+				'# git push origin @nan0web/llimo.v3@3.6.3',
+				'# packages/synced-untagged (1.0.0)',
+				'git tag @nan0web/synced-untagged@1.0.0',
+				'git push origin @nan0web/synced-untagged@1.0.0',
+				'# packages/private-pkg (missing -> 1.0.0)',
+				'git tag @nan0web/private-pkg@1.0.0',
+				'git push origin @nan0web/private-pkg@1.0.0',
+			].join('\n')
+		)
+	})
+
+	it('outputs pnpm publish and git tag/push script with --unpublished --pnpm', async () => {
+		const db = new DB({
+			predefined: [
+				['packages/types/package.json', { name: '@nan0web/types', version: '3.5.2' }],
+				['packages/i18n/package.json', { name: '@nan0web/i18n', version: '3.4.3' }],
+				['packages/ok/package.json', { name: '@nan0web/ok', version: '1.0.0' }],
+			],
+		})
+		await db.connect()
+
+		const app = new VersionsApp(
+			{ unpublished: true, pnpm: true },
+			{
+				db,
+				port: createMockPort({
+					tags: '@nan0web/types@3.5.2\n@nan0web/ok@1.0.0\n',
+					versions: {
+						'@nan0web/types': '3.5.0',
+						'@nan0web/i18n': '',
+						'@nan0web/ok': '1.0.0',
+					},
+				}),
+			}
+		)
+
+		const yielded = []
+		const gen = app.run()
+		let step = await gen.next()
+		while (!step.done) {
+			yielded.push(step.value)
+			step = await gen.next()
+		}
+
+		const shown = yielded.find((i) => i?.type === 'show')
+		assert.ok(shown, 'expected a show intent')
+		assert.equal(
+			shown.message,
+			[
+				'# packages/i18n (missing -> 3.4.3)',
+				'pnpm --filter @nan0web/i18n publish --access public',
+				'git tag @nan0web/i18n@3.4.3',
+				'git push origin @nan0web/i18n@3.4.3',
+				'# packages/types (3.5.0 -> 3.5.2)',
+				'pnpm --filter @nan0web/types publish --access public',
+			].join('\n')
+		)
+	})
+
+	it('filters existing npm updates with --updates --pnpm', async () => {
+		const db = new DB({
+			predefined: [
+				['packages/types/package.json', { name: '@nan0web/types', version: '3.5.2' }],
+				['apps/demo-calc/package.json', { name: 'nan0web-calculator', version: '3.2.0' }],
+				['packages/ok/package.json', { name: '@nan0web/ok', version: '1.0.0' }],
+			],
+		})
+		await db.connect()
+
+		const app = new VersionsApp(
+			{ updates: true, pnpm: true },
+			{
+				db,
+				port: createMockPort({
+					tags: '@nan0web/types@3.5.2\n@nan0web/ok@1.0.0\n',
+					versions: {
+						'@nan0web/types': '3.5.0',
+						'nan0web-calculator': '',
+						'@nan0web/ok': '1.0.0',
+					},
+				}),
+			}
+		)
+
+		const yielded = []
+		const gen = app.run()
+		let step = await gen.next()
+		while (!step.done) {
+			yielded.push(step.value)
+			step = await gen.next()
+		}
+
+		const shown = yielded.find((i) => i?.type === 'show')
+		assert.ok(shown)
+		assert.equal(
+			shown.message,
+			['# packages/types (3.5.0 -> 3.5.2)', 'pnpm --filter @nan0web/types publish --access public'].join('\n')
+		)
+	})
+
+	it('excludes matching packages with --exclude comma-separated list', async () => {
+		const db = new DB({
+			predefined: [
+				['apps/demo-calc/package.json', { name: 'nan0web-calculator', version: '3.2.0' }],
+				['apps/todo.app/package.json', { name: 'simple-todo-app', version: '1.0.0' }],
+				['packages/types/package.json', { name: '@nan0web/types', version: '3.5.2' }],
+			],
+		})
+		await db.connect()
+
+		const app = new VersionsApp(
+			{ unpublished: true, exclude: 'demo-calc,todo.app', pnpm: true },
+			{
+				db,
+				port: createMockPort({
+					tags: '@nan0web/types@3.5.2\n',
+					versions: {
+						'nan0web-calculator': '',
+						'simple-todo-app': '',
+						'@nan0web/types': '3.5.0',
+					},
+				}),
+			}
+		)
+
+		const yielded = []
+		const gen = app.run()
+		let step = await gen.next()
+		while (!step.done) {
+			yielded.push(step.value)
+			step = await gen.next()
+		}
+
+		const shown = yielded.find((i) => i?.type === 'show')
+		assert.ok(shown)
+		assert.equal(
+			shown.message,
+			['# packages/types (3.5.0 -> 3.5.2)', 'pnpm --filter @nan0web/types publish --access public'].join('\n')
+		)
+	})
+
+	it('includes --pnpm in --help output', async () => {
+		const db = new DB({ predefined: [] })
+		await db.connect()
+		const app = new VersionsApp({ _argv: ['--help'] }, { db, port: createMockPort() })
+		const yielded = []
+		const gen = app.run()
+		let step = await gen.next()
+		while (!step.done) {
+			yielded.push(step.value)
+			step = await gen.next()
+		}
+		const shown = yielded.find((i) => i?.type === 'show')
+		assert.ok(shown)
+		assert.match(shown.message, /--pnpm/)
 	})
 })

@@ -7,6 +7,9 @@ import {
 	parseGitTags,
 	computeFlags,
 	formatPackageReport,
+	formatPackageTemplate,
+	formatPnpmScript,
+	formatVersionsHelp,
 } from './VersionsFormat.js'
 
 /**
@@ -86,6 +89,18 @@ async function scanPackageReleases(db, dir) {
 	return Array.from(relSet).sort(compareSemver)
 }
 
+const DEFAULT_CONCURRENCY = 10
+
+function matchesEntry(item, wanted) {
+	const short = item.dir.split('/').pop() || ''
+	return (
+		wanted === item.dir ||
+		wanted === short ||
+		wanted === item.name ||
+		wanted === item.name.replace(/^@nan0web\//, '')
+	)
+}
+
 /**
  * Filter discovered package directories by requested target names.
  * @param {PackageMeta[]} entries
@@ -100,14 +115,23 @@ function matchTargets(entries, targets) {
 		const wanted = String(raw).trim().replace(/^\.\//, '').replace(/\/+$/, '')
 		for (const item of entries) {
 			if (seen.has(item.dir)) continue
-			const short = item.dir.split('/').pop() || ''
-			if (wanted === item.dir || wanted === short || wanted === item.name || wanted === item.name.replace(/^@nan0web\//, '')) {
+			if (matchesEntry(item, wanted)) {
 				seen.add(item.dir)
 				out.push(item)
 			}
 		}
 	}
 	return out
+}
+
+/**
+ * Parse a comma-separated list of package names or paths.
+ * @param {string | string[]} raw
+ * @returns {string[]}
+ */
+function parseExcludeList(raw) {
+	const items = Array.isArray(raw) ? raw : String(raw || '').split(',')
+	return items.map((s) => s.trim().replace(/^\.\//, '').replace(/\/+$/, '')).filter(Boolean)
 }
 
 /**
@@ -162,6 +186,10 @@ export class VersionsApp extends ModelAsApp {
 	static alias = 'versions'
 	static UI = {
 		title: 'Package Versions Inspector',
+		usageHeader: 'Usage:',
+		optionsHeader: 'Options:',
+		examplesHeader: 'Examples:',
+		helpOption: 'Show this help message',
 		notFound: 'No matching packages found.',
 		missing: 'missing',
 		versionLine: 'Version of {name}: {local} | npm {npm}',
@@ -189,10 +217,30 @@ export class VersionsApp extends ModelAsApp {
 		type: 'string',
 		default: '',
 	}
+	static format = {
+		help: 'Format each package using a template ({name}, {dir}, {local}, {npm}, {status}, {flags})',
+		type: 'string',
+		default: '',
+	}
+	static pnpm = {
+		help: 'Output pnpm publish and git tag/push commands',
+		type: 'boolean',
+		default: false,
+	}
 	static unpublished = {
 		help: 'Show only unpublished or version-mismatched packages',
 		type: 'boolean',
 		default: false,
+	}
+	static updates = {
+		help: 'Show only packages already on npm with a version mismatch',
+		type: 'boolean',
+		default: false,
+	}
+	static exclude = {
+		help: 'Exclude comma-separated package names or directories',
+		type: 'string',
+		default: '',
 	}
 	static dirty = {
 		help: 'Show only packages with uncommitted git changes',
@@ -219,10 +267,17 @@ export class VersionsApp extends ModelAsApp {
 		/** @type {string[]} Target package names or paths */ this.targets
 		/** @type {boolean} Output structured JSON report */ this.json
 		/** @type {string} Optional output file path for $db */ this.out
+		/** @type {string} Optional output template per package */ this.format
+		/** @type {boolean} Output pnpm publish and git tag/push commands */ this.pnpm
 		/** @type {boolean} Filter unpublished or mismatched packages */ this.unpublished
+		/** @type {boolean} Filter packages already on npm with version mismatch */ this.updates
+		/** @type {string} Exclude comma-separated package names or directories */ this.exclude
 		/** @type {boolean} Filter packages with uncommitted changes */ this.dirty
 		/** @type {boolean} Skip npm registry lookups */ this.offline
 		/** @type {boolean} Enable ANSI colors in TTY output */ this.color
+		/** @type {string[] | undefined} Raw CLI arguments */ this._argv = Array.isArray(/** @type {any} */ (data)._argv)
+			? /** @type {any} */ (data)._argv
+			: undefined
 		/** @type {VersionsPort} Port for git and npm queries */ this.$port = options.port || new VersionsPort()
 	}
 
@@ -243,10 +298,61 @@ export class VersionsApp extends ModelAsApp {
 	}
 
 	/**
+	 * Fetch reports for selected packages with bounded concurrency, yielding progress as each finishes.
+	 * @param {PackageMeta[]} selected
+	 * @param {Map<string, GitStatusFile[]>} statusMap
+	 * @param {Map<string, string[]>} tagsMap
+	 * @returns {AsyncGenerator<import('@nan0web/ui').Intent, PackageReport[], any>}
+	 */
+	async *_collectReports(selected, statusMap, tagsMap) {
+		const total = selected.length
+		/** @type {PackageReport[]} */
+		const results = new Array(total)
+		let next = 0
+		let completed = 0
+		/** @type {Set<Promise<{ idx: number, item: PackageMeta, report: PackageReport, task: Promise<any> }>>} */
+		const active = new Set()
+
+		const startOne = () => {
+			const idx = next++
+			const item = selected[idx]
+			/** @type {Promise<{ idx: number, item: PackageMeta, report: PackageReport, task: Promise<any> }>} */
+			const task = Promise.all([
+				this.offline || item.isPrivate ? '' : this.$port.npmVersion(item.name),
+				scanPackageReleases(this.$db, item.dir),
+			]).then(([npm, docs]) => ({
+				idx,
+				item,
+				report: buildPackageReport(item, npm, docs, statusMap, tagsMap),
+				task,
+			}))
+			active.add(task)
+		}
+
+		const limit = Math.min(DEFAULT_CONCURRENCY, total)
+		while (next < limit) startOne()
+		while (active.size > 0) {
+			const { idx, item, report, task } = await Promise.race(active)
+			active.delete(task)
+			results[idx] = report
+			completed++
+			yield progress(item.name, total === 1 ? 0 : completed, { total, clear: true })
+			if (next < total) startOne()
+		}
+		return results
+	}
+
+	/**
 	 * @returns {AsyncGenerator<import('@nan0web/ui').Intent, import('@nan0web/ui').ResultIntent, any>}
 	 */
 	async *run() {
 		const { t } = this._
+		const rawArgv = Array.isArray(this._argv) ? this._argv : []
+		const targets = Array.isArray(this.targets) ? this.targets.filter(Boolean) : this.targets ? [String(this.targets)] : []
+		if (rawArgv.includes('--help') || rawArgv.includes('-h') || targets[0] === 'help') {
+			yield show(formatVersionsHelp({ t, ui: VersionsApp.UI, model: VersionsApp }), 'info')
+			return result({ help: true })
+		}
 		const [pkgDirs, statusOut, tagsOut] = await Promise.all([
 			discoverPkgDirs(this.$db),
 			this.$port.gitStatus(),
@@ -255,24 +361,20 @@ export class VersionsApp extends ModelAsApp {
 		const statusMap = parseGitStatus(statusOut)
 		const tagsMap = parseGitTags(tagsOut)
 		const meta = await this._loadMeta(pkgDirs)
-		const targets = Array.isArray(this.targets) ? this.targets.filter(Boolean) : this.targets ? [String(this.targets)] : []
-		const selected = matchTargets(meta, targets)
+		const matched = matchTargets(meta, targets)
+		const excluded = parseExcludeList(this.exclude)
+		const allowed = excluded.length
+			? matched.filter((item) => !excluded.some((wanted) => matchesEntry(item, wanted)))
+			: matched
+		const selected = this.dirty
+			? allowed.filter((item) => (statusMap.get(item.dir) || []).length > 0)
+			: allowed
 		const total = selected.length
-		/** @type {PackageReport[]} */
-		const packages = []
-
-		for (let i = 0; i < total; i++) {
-			const item = selected[i]
-			yield progress(item.name, i, { total })
-			const [npm, docs] = await Promise.all([
-				this.offline || item.isPrivate ? '' : this.$port.npmVersion(item.name),
-				scanPackageReleases(this.$db, item.dir),
-			])
-			packages.push(buildPackageReport(item, npm, docs, statusMap, tagsMap))
-		}
+		const packages = yield* this._collectReports(selected, statusMap, tagsMap)
 
 		const filtered = packages.filter((p) => {
 			if (this.dirty && p.git.clean) return false
+			if (this.updates && (p.private || p.version.status !== 'mismatch')) return false
 			if (this.unpublished && (p.private || p.version.status === 'synced')) return false
 			return true
 		})
@@ -284,6 +386,18 @@ export class VersionsApp extends ModelAsApp {
 
 		if (this.json) {
 			yield show(JSON.stringify(report, null, 2), 'info')
+			return result(report)
+		}
+
+		if (this.pnpm) {
+			const script = formatPnpmScript(report.packages)
+			if (script) yield show(script, 'info')
+			return result(report)
+		}
+
+		if (this.format) {
+			const lines = report.packages.map((p) => formatPackageTemplate(p, this.format)).join('\n')
+			if (lines) yield show(lines, 'info')
 			return result(report)
 		}
 
