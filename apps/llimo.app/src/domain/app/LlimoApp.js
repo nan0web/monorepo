@@ -1,163 +1,62 @@
-import { ModelAsApp } from '@nan0web/ui-cli'
-import { show, ask, result } from '@nan0web/ui'
+import { ModelAsApp, render, result } from '@nan0web/ui'
 import DBFS from '@nan0web/db-fs'
 
+import { AgentsDocument, ModelsModel } from '@nan0web/cnai'
 import { ChatSessionModel } from './ChatSessionModel.js'
-import { WorkflowModel } from '../WorkflowModel.js'
-import { PipelineModel } from '../PipelineModel.js'
-import { InitProjectModel } from './InitProjectModel.js'
-import { WebShopperModel } from './WebShopperModel.js'
-import { SubagentModel } from './SubagentModel.js'
-import { TranslateDocsModel } from './TranslateDocsModel.js'
-import { PackModel } from '../PackModel.js'
-import { UnpackModel } from '../UnpackModel.js'
-import { SystemModel } from '../SystemModel.js'
-import { ModelsModel } from '../ModelsModel.js'
-import { AiStrategyModel, StrategyEditModel, StrategyListModel, StrategyAddModel, StrategyRemoveModel, StrategyMoveModel } from '../AiStrategyModel.js'
+import { StrategyApp } from '../strategy/AiStrategyModel.js'
+import { StatsReportModel } from '../stats/StatsReportModel.js'
+import { WorkflowApp } from '../workflow/WorkflowApp.js'
+import { PipelineApp } from '../pipeline/PipelineApp.js'
+import { PackCommand, UnpackCommand } from '../pack/PackCommands.js'
+import { StatsLogger } from '../../utils/StatsLogger.js'
+import { ensureModelsLoaded } from '../../utils/ModelsCache.js'
+import { resolvePrivacyScore, aggregateLocalStats, formatLocalColumn } from '../../utils/ModelMetrics.js'
+import InspectorApp from '@nan0web/inspect/ui/cli'
 
-import { PipelineCommand } from '../../Chat/commands/pipeline.js'
-import { StrategyCommand } from '../../Chat/commands/strategy.js'
+export { resolvePrivacyScore, aggregateLocalStats, formatLocalColumn }
 
-/**
- * Base Model wrapper for individual pipeline steps.
- */
-class PipelineStepModel extends ModelAsApp {
-	static intent = {
-		help: 'App description or task for this step (positional)',
-		default: '',
-		positional: true,
-	}
-	static task = { help: 'Path to task.md with []() file references to resolve', default: '' }
-	static model = { help: 'Model name or ID to use (e.g. llama3.1-8b, gpt-oss-120b)', default: '' }
-
-	/**
-	 * @param {Record<string, any>} [data]
-	 * @param {Record<string, any>} [options]
-	 */
-	constructor(data = {}, options = {}) {
-		super(data, options)
-		/** @type {string} */ this.step = data.step || 'seed'
-		/** @type {string} */ this.intent = data.intent || ''
-		/** @type {string} */ this.task = data.task || ''
-		/** @type {string} */ this.model = data.model || ''
-	}
-
-	async *run() {
-		const cmd = new PipelineCommand({
-			step: this.step,
-			intent: this.intent,
-			task: this.task,
-			model: this.model,
-		}, this._)
-		for await (const val of cmd.run()) {
-			if (val === false) continue
-			yield val
+function normalizeLlimoData(data) {
+	const cleanData = /** @type {any} */ ({ ...data })
+	if (typeof cleanData.command === 'string' && cleanData.command !== '') {
+		const parts = cleanData.command.trim().split(/\s+/)
+		const firstWord = parts[0]
+		const knownAliases = (LlimoApp.command.options || []).map(o => o.alias).filter(Boolean)
+		if (knownAliases.includes(firstWord)) {
+			cleanData.command = firstWord
+			cleanData._positionals = [...parts.slice(1), ...(cleanData._positionals || [])]
 		}
-		return result({ status: 'ok' })
 	}
-}
-
-class PipelineSeedCommand extends PipelineStepModel {
-	static alias = 'pipeline:seed'
-	constructor(data = {}, options = {}) {
-		super({ ...data, step: 'seed' }, options)
-	}
-}
-
-class PipelineModelCommand extends PipelineStepModel {
-	static alias = 'pipeline:model'
-	constructor(data = {}, options = {}) {
-		super({ ...data, step: 'model' }, options)
-	}
-}
-
-class PipelineContractCommand extends PipelineStepModel {
-	static alias = 'pipeline:contract'
-	constructor(data = {}, options = {}) {
-		super({ ...data, step: 'contract' }, options)
-	}
-}
-
-class PipelineAdapterCommand extends PipelineStepModel {
-	static alias = 'pipeline:adapter'
-	constructor(data = {}, options = {}) {
-		super({ ...data, step: 'adapter' }, options)
-	}
-}
-
-class PipelineCliCommand extends PipelineStepModel {
-	static alias = 'pipeline:cli'
-	constructor(data = {}, options = {}) {
-		super({ ...data, step: 'cli' }, options)
-	}
-}
-
-class PipelineChatCommand extends PipelineStepModel {
-	static alias = 'pipeline:chat'
-	constructor(data = {}, options = {}) {
-		super({ ...data, step: 'chat' }, options)
-	}
-}
-
-class PipelineWebCommand extends PipelineStepModel {
-	static alias = 'pipeline:web'
-	constructor(data = {}, options = {}) {
-		super({ ...data, step: 'web' }, options)
-	}
-}
-
-class PipelineMobileCommand extends PipelineStepModel {
-	static alias = 'pipeline:mobile'
-	constructor(data = {}, options = {}) {
-		super({ ...data, step: 'mobile' }, options)
-	}
-}
-
-class PipelineQaCommand extends PipelineStepModel {
-	static alias = 'pipeline:qa'
-	constructor(data = {}, options = {}) {
-		super({ ...data, step: 'qa' }, options)
-	}
+	return cleanData
 }
 
 /**
- * LlimoApp — main domain model as app for LLiMo.
+ * LlimoApp — main domain model as app for llimo.v3
  */
 export class LlimoApp extends ModelAsApp {
 	static alias = 'llimo'
 	static UI = {
-		title: 'LLiMo: Language Living Models',
+		title: 'LLiMo: Advanced OLMUI LLM Agent',
+	}
+
+	static refreshModels = {
+		help: 'Force refresh models cache from remote providers',
+		type: 'boolean',
+		default: false,
 	}
 
 	static command = {
 		help: 'Command to execute',
 		options: [
 			ChatSessionModel,
-			WorkflowModel,
-			PipelineModel,
-			InitProjectModel,
-			WebShopperModel,
-			SubagentModel,
-			TranslateDocsModel,
-			PackModel,
-			UnpackModel,
-			SystemModel,
 			ModelsModel,
-			StrategyCommand,
-			StrategyEditModel,
-			StrategyListModel,
-			StrategyAddModel,
-			StrategyRemoveModel,
-			StrategyMoveModel,
-			PipelineSeedCommand,
-			PipelineModelCommand,
-			PipelineContractCommand,
-			PipelineAdapterCommand,
-			PipelineCliCommand,
-			PipelineChatCommand,
-			PipelineWebCommand,
-			PipelineMobileCommand,
-			PipelineQaCommand,
+			AgentsDocument,
+			StrategyApp,
+			StatsReportModel,
+			WorkflowApp,
+			PipelineApp,
+			PackCommand,
+			UnpackCommand,
+			InspectorApp,
 		],
 		positional: true,
 		default: ChatSessionModel,
@@ -168,21 +67,83 @@ export class LlimoApp extends ModelAsApp {
 	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
 	 */
 	constructor(data = {}, options = {}) {
-		super(data, options)
-		/** @type {ModelAsApp} */ this.command
+		const cleanData = normalizeLlimoData(data)
+		super(cleanData, options)
+		/** @type {any} Command to execute */ this.command
+		/** @type {boolean} Force refresh models cache */ this.refreshModels
+
+		this.command = (typeof this.command === 'string' && this.command !== '') || !this.command
+			? new ChatSessionModel(
+				typeof this.command === 'string' && this.command !== ''
+					? { ...cleanData, input: this.command, _positionals: cleanData._positionals || [] }
+					: cleanData,
+				{ ...options, parentPath: this._.parentPath }
+			)
+			: this.command
+
+		if (this.refreshModels && this.command && 'refreshModels' in this.command && !this.command.refreshModels) {
+			this.command.refreshModels = true
+		}
 
 		if (this._.db && !this._.db.mounts.has("@chat")) {
 			try {
 				this._.db.mount("@chat", new DBFS({ cwd: "chat" }))
 			} catch (e) {
-				// Ignore if sealed
+				// Ignore if already mounted or sealed
 			}
+		}
+	}
+
+	async *runModels() {
+		if (!this.command._.modelProvider && this._.ai) {
+			const ai = this._.ai
+			const db = this._.db
+			const forceRefresh = Boolean(this.refreshModels || this.command?.refreshModels)
+			const getMap = () => (typeof ai.getModelsMap === 'function' ? ai.getModelsMap() : ai.models)
+			this.command._.modelProvider = {
+				async getAll(opts = {}) {
+					await ensureModelsLoaded(ai, db, { forceRefresh: Boolean(opts.noCache || forceRefresh) })
+					const refreshed = getMap()
+					return refreshed instanceof Map ? refreshed : new Map()
+				},
+			}
+		}
+		const stats = aggregateLocalStats(await StatsLogger.readAll(/** @type {any} */ (this._).statsBaseDir))
+		for await (const intent of this.command.run()) {
+			if (intent?.type === 'render' && intent.component === 'Table' && intent.props?.data) {
+				const columns = Array.isArray(intent.props.columns) && intent.props.columns.length
+					? [...intent.props.columns, 'LOCAL', 'PRIV']
+					: []
+				const aligns = Array.isArray(intent.props.aligns)
+					? [...intent.props.aligns, 'right', 'right']
+					: undefined
+				const data = intent.props.data.map((row) => ({
+					...row,
+					LOCAL: formatLocalColumn(stats.get(`${row.MODEL}@${row.PROVIDER}`)),
+					PRIV: String(resolvePrivacyScore(row.PROVIDER)),
+				}))
+				yield render('Table', { ...intent.props, columns, ...(aligns ? { aligns } : {}), data })
+				continue
+			}
+			if (intent?.type === 'result' && Array.isArray(intent.data)) {
+				const enriched = intent.data.map((row) => ({
+					...row,
+					local: stats.get(`${row.id}@${row.provider}`) || null,
+					privacy: resolvePrivacyScore(row.provider),
+				}))
+				yield result(enriched, intent.raw)
+				continue
+			}
+			yield intent
 		}
 	}
 
 	async *run() {
 		if (this.help || !this.command || typeof this.command.run !== 'function') {
 			return yield* super.run()
+		}
+		if (this.command instanceof ModelsModel) {
+			return yield* this.runModels()
 		}
 		return yield* this.command.run()
 	}

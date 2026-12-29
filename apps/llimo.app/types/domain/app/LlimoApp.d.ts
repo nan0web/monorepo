@@ -1,14 +1,19 @@
 /**
- * LlimoApp — main domain model as app for LLiMo.
+ * LlimoApp — main domain model as app for llimo.v3
  */
 export class LlimoApp extends ModelAsApp {
     static alias: string;
     static UI: {
         title: string;
     };
+    static refreshModels: {
+        help: string;
+        type: string;
+        default: boolean;
+    };
     static command: {
         help: string;
-        options: (typeof StrategyEditModel | typeof TranslateDocsModel | typeof StrategyCommand | typeof ModelsModel | typeof PipelineModel | typeof SystemModel | typeof UnpackModel | typeof WorkflowModel | typeof ChatSessionModel | typeof SubagentModel | typeof PipelineSeedCommand)[];
+        options: (typeof StrategyApp | typeof ChatSessionModel | typeof StatsReportModel | typeof WorkflowApp | typeof InspectorApp | typeof PipelineApp | typeof PackCommand | typeof UnpackCommand | typeof ModelsModel | typeof AgentsDocument)[];
         positional: boolean;
         default: typeof ChatSessionModel;
     };
@@ -17,49 +22,23 @@ export class LlimoApp extends ModelAsApp {
      * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
      */
     constructor(data?: Partial<LlimoApp>, options?: Partial<import("@nan0web/ui").ModelAsAppOptions>);
-    /** @type {ModelAsApp} */ command: ModelAsApp;
+    /** @type {any} Command to execute */ command: any;
+    /** @type {boolean} Force refresh models cache */ refreshModels: boolean;
+    runModels(): AsyncGenerator<any, void, unknown>;
+    run(): AsyncGenerator<any, any, any>;
 }
-import { ModelAsApp } from '@nan0web/ui-cli';
-import { StrategyEditModel } from '../AiStrategyModel.js';
-import { TranslateDocsModel } from './TranslateDocsModel.js';
-import { StrategyCommand } from '../../Chat/commands/strategy.js';
-import { ModelsModel } from '../ModelsModel.js';
-import { PipelineModel } from '../PipelineModel.js';
-import { SystemModel } from '../SystemModel.js';
-import { UnpackModel } from '../UnpackModel.js';
-import { WorkflowModel } from '../WorkflowModel.js';
+import { resolvePrivacyScore } from '../../utils/ModelMetrics.js';
+import { aggregateLocalStats } from '../../utils/ModelMetrics.js';
+import { formatLocalColumn } from '../../utils/ModelMetrics.js';
+import { ModelAsApp } from '@nan0web/ui';
+import { StrategyApp } from '../strategy/AiStrategyModel.js';
 import { ChatSessionModel } from './ChatSessionModel.js';
-import { SubagentModel } from './SubagentModel.js';
-declare class PipelineSeedCommand extends PipelineStepModel {
-    static alias: string;
-    constructor(data?: {}, options?: {});
-}
-/**
- * Base Model wrapper for individual pipeline steps.
- */
-declare class PipelineStepModel extends ModelAsApp {
-    static intent: {
-        help: string;
-        default: string;
-        positional: boolean;
-    };
-    static task: {
-        help: string;
-        default: string;
-    };
-    static model: {
-        help: string;
-        default: string;
-    };
-    /**
-     * @param {Record<string, any>} [data]
-     * @param {Record<string, any>} [options]
-     */
-    constructor(data?: Record<string, any>, options?: Record<string, any>);
-    /** @type {string} */ step: string;
-    /** @type {string} */ intent: string;
-    /** @type {string} */ task: string;
-    /** @type {string} */ model: string;
-    run(): AsyncGenerator<any, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
-}
-export {};
+import { StatsReportModel } from '../stats/StatsReportModel.js';
+import { WorkflowApp } from '../workflow/WorkflowApp.js';
+import InspectorApp from '@nan0web/inspect/ui/cli';
+import { PipelineApp } from '../pipeline/PipelineApp.js';
+import { PackCommand } from '../pack/PackCommands.js';
+import { UnpackCommand } from '../pack/PackCommands.js';
+import { ModelsModel } from '@nan0web/cnai';
+import { AgentsDocument } from '@nan0web/cnai';
+export { resolvePrivacyScore, aggregateLocalStats, formatLocalColumn };

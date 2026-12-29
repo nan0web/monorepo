@@ -1,33 +1,75 @@
-/**
- * Contract for the injected AI Engine
- * @typedef {Object} AIEngineContract
- * @property {import('../../llm/ModelInfo.js').ModelInfo | null} selectedModel The currently selected AI model
- * @property {function(string): import('../../llm/ModelInfo.js').ModelInfo | undefined} getModel Get a model by ID
- * @property {function(string): import('../../llm/ModelInfo.js').ModelInfo | undefined} findModel Find a model by partial ID
- * @property {function(string, any[], any=): import('ai').StreamTextResult<any>} streamText Stream text from AI
- */
-/**
- * Model-as-Schema for tracking metadata of an active LLiMo Engine execution or chat
- */
+export function applyPatch(original: any, patchText: any): string;
 export class ChatSessionModel extends AiModelAsApp {
     static alias: string;
+    static commands: (typeof GetCommand)[];
     static UI: {
-        errorApi: string;
+        welcome: string;
+        welcome_continue: string;
         errorNoAi: string;
         errorNoDb: string;
-        errorModel: string;
-        welcome: string;
-        thinking: string;
+        errorNoChatDb: string;
+        errorSavingMeta: string;
+        confirm_execute_command: string;
+        confirm_save_files: string;
+        files_to_save: string;
+        no_strategic_cascade: string;
+        continue_loading: string;
+        continue_replay: string;
+        continue_healing: string;
+        continue_resend: string;
+        continue_no_session: string;
+        continue_no_messages: string;
+        continue_from_message: string;
+        select_message_help: string;
+        invalid_from_index: string;
+        trying_model: string;
+        model_failed: string;
+        file_changes_discarded: string;
+        saved_file: string;
+        syntax_error: string;
+        files_not_saved: string;
+        loading_workflow: string;
+        workflow_loaded: string;
+        workflow_not_found: string;
+        executing_command: string;
+        command_succeeded: string;
+        command_failed: string;
+        skipped_command: string;
+        executing_test_suite: string;
+        tests_passed: string;
+        tests_failed: string;
+        running_linter: string;
+        lint_passed: string;
+        lint_failed: string;
+        running_validator: string;
+        validator_passed: string;
+        validator_failed: string;
         streaming: string;
-        processing: string;
-        packed: string;
-        unpacked: string;
-        tests: string;
-        testOk: string;
-        testFailed: string;
-        moreLines: string;
-        next: string;
-        done: string;
+        streaming_finished: string;
+        packing_input: string;
+        refreshing_models: string;
+        building_prompt: string;
+        injected_files_summary: string;
+        session_logs_saved: string;
+        file_not_found: string;
+        prompt_details: string;
+        metrics_summary: string;
+        skipping_model_context_overflow: string;
+        run_tests_option: string;
+        run_lint_option: string;
+        run_validate_option: string;
+        continue_session_option: string;
+        verification_help: string;
+        auto_verify_running: string;
+        auto_verify_passed: string;
+        auto_verify_failed: string;
+        auto_verify_exhausted: string;
+        auto_verify_progress: string;
+        auto_verify_degradation: string;
+        auto_verify_switching_model: string;
+        auto_verify_aborted_degradation: string;
+        auto_verify_prompt: string;
+        llmErrorFormatValidation: string;
     };
     static id: {
         help: string;
@@ -37,7 +79,7 @@ export class ChatSessionModel extends AiModelAsApp {
     static date: {
         help: string;
         default: null;
-        type: string;
+        type: DateConstructor;
     };
     static input: {
         help: string;
@@ -45,119 +87,197 @@ export class ChatSessionModel extends AiModelAsApp {
         type: string;
         positional: boolean;
     };
+    static prompt: {
+        help: string;
+        alias: string;
+        default: string;
+        type: string;
+    };
     static model: {
         help: string;
         default: string;
+    };
+    static llmLang: {
+        help: string;
+        default: string;
+        type: string;
+    };
+    static lang: {
+        help: string;
+        default: () => string;
         type: string;
     };
     static logsPath: {
         help: string;
         default: string;
-        type: string;
     };
     static status: {
         help: string;
         default: string;
-        type: string;
-        error: string;
-        validate: (val: any) => string | true;
     };
     static communication: {
         help: string;
         default: string;
-        error: string;
-        validate: (val: any) => string | true;
     };
-    /**
-     * Generate and inject the system prompt on first chat creation.
-     * Loads the base template, local system.md/agent.md overrides, packs
-     * referenced files, and persists the result as a system message.
-     *
-     * @param {import('@nan0web/ai').ChatSession} chat
-     * @param {import('../../utils/FileSystem.js').FileSystem} fs
-     * @param {string} cwd
-     */
-    static initSystemPrompt(chat: import("@nan0web/ai").ChatSession, fs: import("../../utils/FileSystem.js").FileSystem, cwd: string): Promise<void>;
-    /**
-     * Resolve user input into a packed prompt string.
-     * If the input points to an existing file, reads it and packs
-     * any referenced file links into the prompt context.
-     *
-     * @param {string} input
-     * @param {import('@nan0web/db').DB} db
-     * @returns {Promise<{ promptText: string, packedCount: number }>}
-     */
-    static packInput(input: string, db: import("@nan0web/db").DB): Promise<{
-        promptText: string;
-        packedCount: number;
-    }>;
-    /**
-     * Find a model by its full or partial ID.
-     *
-     * @param {AIEngineContract} ai
-     * @param {string} modelId
-     * @returns {import('../../llm/ModelInfo.js').ModelInfo | undefined}
-     */
-    static resolveModel(ai: AIEngineContract, modelId: string): import("../../llm/ModelInfo.js").ModelInfo | undefined;
-    /**
-     * Parse the assistant answer, apply snippet edits, unpack full files,
-     * and run the project test suite.
-     *
-     * @param {string} answer
-     * @param {import('../../utils/FileSystem.js').FileSystem} fs
-     * @param {string} cwd
-     * @returns {Promise<{ unpackedFiles: string[], testResult: { code: number, stdout: string, stderr: string } | null }>}
-     */
-    static unpackAndTest(answer: string, fs: import("../../utils/FileSystem.js").FileSystem, cwd: string): Promise<{
-        unpackedFiles: string[];
-        testResult: {
-            code: number;
-            stdout: string;
-            stderr: string;
-        } | null;
-    }>;
+    static workflow: {
+        help: string;
+        alias: string;
+        multiple: boolean;
+        type: string;
+        default: () => never[];
+    };
+    static autoVerify: {
+        help: string;
+        alias: string;
+        type: string;
+        default: boolean;
+    };
+    static maxRetries: {
+        help: string;
+        type: string;
+        default: number;
+    };
+    static continue: {
+        help: string;
+        alias: string;
+        type: string;
+        default: boolean;
+    };
+    static from: {
+        help: string;
+        alias: string;
+        type: string;
+        default: number;
+    };
+    static messages: {
+        help: string;
+        alias: string;
+        type: string;
+        default: boolean;
+    };
+    static msg: {
+        help: string;
+        default: string;
+        type: string;
+    };
+    static out: {
+        help: string;
+        default: string;
+        type: string;
+    };
+    static format: {
+        help: string;
+        default: string;
+        type: string;
+    };
+    static all: {
+        help: string;
+        type: string;
+        default: boolean;
+    };
+    static verbose: {
+        help: string;
+        alias: string;
+        type: string;
+        default: boolean;
+    };
+    static refreshModels: {
+        help: string;
+        type: string;
+        default: boolean;
+    };
+    static applyPatch(original: any, patchText: any): string;
     /**
      * @param {Partial<ChatSessionModel> | Record<string, any>} [data]
      * @param {Partial<import('./AiModelAsApp.js').AiModelAsAppOptions>} [options]
      */
     constructor(data?: Partial<ChatSessionModel> | Record<string, any>, options?: Partial<import("./AiModelAsApp.js").AiModelAsAppOptions>);
-    /** @type {string} Unique identifier for the chat session */ id: string;
-    /** @type {string} Date string formatted as YYYY-MM-DD for grouping logs */ date: string;
+    /** @type {boolean} Force refresh models cache */ refreshModels: boolean;
+    /** @type {Array<typeof Command>} Available chat commands */ commands: Array<typeof Command>;
+    /** @type {string | null} Unique identifier for the chat session */ id: string | null;
+    /** @type {Date | string | null} Date of chat */ date: Date | string | null;
     /** @type {string} Initial input prompt or path to file */ input: string;
-    /** @type {string} AI model to use for the session */ model: string;
-    /** @type {string} Absolute path to the directory hosting the chat artifacts (.csv, .log, .md) */ logsPath: string;
-    /** @type {'active' | 'ok' | 'failed'} Current status of the execution */ status: "active" | "ok" | "failed";
-    /** @type {'boundary' | 'markdown'} Communication format */ communication: "boundary" | "markdown";
-    /**
-     * Generate system prompt from files in this.
-     * @return {Promise<string>}
-     */
-    generateSystemPrompt(): Promise<string>;
-    /**
-     * Main execution loop for the Chat session
-     * @returns {AsyncGenerator<import('@nan0web/ui').Intent, import('@nan0web/ui').ResultIntent, any>}
-     */
-    run(): AsyncGenerator<import("@nan0web/ui").Intent, import("@nan0web/ui").ResultIntent, any>;
+    /** @type {string} Explicit text prompt */ prompt: string;
+    /** @type {string} AI model override for the session */ model: string;
+    /** @type {string} Language for system prompt sent to LLM */ llmLang: string;
+    /** @type {string} User language for UI, @title, @error and workflows */ lang: string;
+    /** @type {string} Absolute path to the directory hosting the chat artifacts */ logsPath: string;
+    /** @type {string} Current status of the execution */ status: string;
+    /** @type {string} Communication format */ communication: string;
+    /** @type {string[]} Specific workflows to load */ workflow: string[];
+    /** @type {boolean} Automatically run tests after file save and retry on failure */ autoVerify: boolean;
+    /** @type {number} Maximum number of auto-verify retry cycles */ maxRetries: number;
+    /** @type {boolean} Continue from previous failed or interrupted session */ continue: boolean;
+    /** @type {number} Continue session from message number */ from: number;
+    /** @type {boolean} List messages in session and select where to continue from */ messages: boolean;
+    /** @type {string} Message slice filter */ msg: string;
+    /** @type {string} Output file path for chat export */ out: string;
+    /** @type {string} Output format (md or txt) */ format: string;
+    /** @type {boolean} Apply action to all sessions */ all: boolean;
+    /** @type {boolean} Show session logs path and verbose details */ verbose: boolean;
+    /** @type {Map<string, number>} Injected files and their byte sizes */ injectedFiles: Map<string, number>;
+    /** @type {Map<string, typeof Command>} Registered chat boundary commands */ commandsRegistry: Map<string, typeof Command>;
+    statsBaseDir: any;
+    savedFiles: any[];
+    _currentModelIndex: number;
+    _previousFailCount: number;
+    _degradationCount: number;
+    _tddAttempts: number;
+    _promptBuilder: PromptBuilder;
+    _inputPacker: InputPacker;
+    _testRunner: TestRunner;
+    _explicitPrompt: boolean;
+    _historyCommand: ModelAsApp | null;
+    buildSystemPrompt(locale?: string): Promise<string>;
+    loadWorkflow(name: any, locale?: string): Promise<string>;
+    getPlatformRegistry(): Promise<{
+        workflows: Record<string, string>;
+        inspectors: Record<string, string>;
+    }>;
+    resolvePaths(relativePath: any): Promise<{
+        path: string;
+        isDb: boolean;
+    }[]>;
+    packInput(input: any): Promise<string>;
+    formatOneLineSummary(text: any): string;
+    runShortestPathTests(files: any): Promise<{
+        success: boolean;
+        output: string;
+        failCount: number;
+    }>;
+    getCorrespondingTestFiles(files: any): Promise<string[]>;
+    detectTestRunner(): Promise<string>;
+    runTestFile(runner: any, file: any): Promise<any>;
+    countFailures(output: any): number;
+    extractErrors(output: any): string;
+    isStackTraceOrErrorLine(line: any): boolean;
+    loadSessionHistory(sessionDb: any): Promise<{
+        role: any;
+        content: any;
+    }[]>;
+    logTrace(event: any): Promise<void>;
+    processInput(ctx: any): AsyncGenerator<any, string | boolean | import("@nan0web/ui/src/core/Intent.js").ResultIntent, any>;
+    processFileChanges(parsed: any): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").Intent, number | boolean | string[], any>;
+    processRequests(parsed: any, modifiedFiles: any, ctx: any): AsyncGenerator<any, boolean | import("@nan0web/ui/src/core/Intent.js").ResultIntent, any>;
+    resetTddState(): void;
+    runAutoVerify(modifiedFiles: any, ctx: any): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent, "continue" | "break", unknown>;
+    runVerificationMenu(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent | import("@nan0web/ui/src/core/Intent.js").AskIntent, void, unknown>;
+    run(): AsyncGenerator<any, any, any>;
+    _currentDb: any;
 }
-/**
- * Contract for the injected AI Engine
- */
-export type AIEngineContract = {
+export class VerificationActionModel extends ModelAsApp {
     /**
-     * The currently selected AI model
+     * @param {Partial<VerificationActionModel> | Record<string, any>} [data]
+     * @param {Partial<import('@nan0web/ui').ModelAsAppOptions>} [options]
      */
-    selectedModel: import("../../llm/ModelInfo.js").ModelInfo | null;
-    /**
-     * Get a model by ID
-     */
-    getModel: (arg0: string) => import("../../llm/ModelInfo.js").ModelInfo | undefined;
-    /**
-     * Find a model by partial ID
-     */
-    findModel: (arg0: string) => import("../../llm/ModelInfo.js").ModelInfo | undefined;
-    /**
-     * Stream text from AI
-     */
-    streamText: (arg0: string, arg1: any[], arg2: any | undefined) => import("ai").StreamTextResult<any, any>;
-};
+    constructor(data?: Partial<VerificationActionModel> | Record<string, any>, options?: Partial<import("@nan0web/ui").ModelAsAppOptions>);
+    run(): AsyncGenerator<import("@nan0web/ui/src/core/Intent.js").ShowIntent, import("@nan0web/ui/src/core/Intent.js").ResultIntent, unknown>;
+    formatOneLineSummary(text: any): any;
+}
 import { AiModelAsApp } from './AiModelAsApp.js';
+import { Command } from './commands/index.js';
+import { PromptBuilder } from './chat/PromptBuilder.js';
+import { InputPacker } from './chat/InputPacker.js';
+import { TestRunner } from './chat/TestRunner.js';
+import { ModelAsApp } from '@nan0web/ui';
+import { GetCommand } from './commands/index.js';

@@ -462,33 +462,33 @@ importers:
 
   apps/llimo.app:
     dependencies:
-      '@ai-sdk/cerebras':
-        specifier: ^1.0.39
-        version: 1.0.40(zod@4.6.7)
-      '@ai-sdk/huggingface':
-        specifier: ^1.0.37
-        version: 1.0.43(zod@4.6.7)
-      '@ai-sdk/openai':
-        specifier: ^2.0.98
-        version: 2.0.102(zod@4.6.7)
       '@nan0web/ai':
         specifier: workspace:*
         version: link:../../packages/ai
-      '@nan0web/db-browser':
+      '@nan0web/cnai':
         specifier: workspace:*
-        version: link:../../packages/db-browser
+        version: link:../../packages/cnai
+      '@nan0web/db':
+        specifier: workspace:*
+        version: link:../../packages/db
       '@nan0web/db-fs':
         specifier: workspace:*
         version: link:../../packages/db-fs
+      '@nan0web/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
+      '@nan0web/inspect':
+        specifier: workspace:*
+        version: link:../../packages/inspect
       '@nan0web/types':
         specifier: workspace:*
         version: link:../../packages/types
+      '@nan0web/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       '@nan0web/ui-cli':
         specifier: workspace:*
         version: link:../../packages/ui-cli
-      '@openrouter/ai-sdk-provider':
-        specifier: ^1.5.4
-        version: 1.5.4(ai@5.0.171(zod@4.6.7))(zod@4.6.7)
       ai:
         specifier: ^5.0.150
         version: 5.0.171(zod@4.6.7)
@@ -502,12 +502,6 @@ importers:
       '@nan0web/test':
         specifier: workspace:*
         version: link:../../packages/test
-      adm-zip:
-        specifier: '>=0.6.0'
-        version: 0.6.1
-      husky:
-        specifier: ^9.1.7
-        version: 9.1.7
       knip:
         specifier: ^5.88.1
         version: 5.88.1(@types/node@26.2.0)(typescript@5.9.3)
@@ -825,6 +819,40 @@ importers:
       knip:
         specifier: ^5.88.1
         version: 5.88.1(@types/node@26.2.0)(typescript@5.9.3)
+
+  packages/calendar:
+    dependencies:
+      '@nan0web/i18n':
+        specifier: workspace:*
+        version: link:../i18n
+      '@nan0web/types':
+        specifier: workspace:*
+        version: link:../types
+      '@nan0web/ui':
+        specifier: workspace:*
+        version: link:../ui
+    devDependencies:
+      '@nan0web/db':
+        specifier: workspace:*
+        version: link:../db
+      '@nan0web/release':
+        specifier: workspace:*
+        version: link:../release
+      '@nan0web/test':
+        specifier: workspace:*
+        version: link:../test
+      '@nan0web/ui-cli':
+        specifier: workspace:*
+        version: link:../ui-cli
+      knip:
+        specifier: ^5.88.1
+        version: 5.88.1(@types/node@26.2.0)(typescript@5.9.3)
+      prettier:
+        specifier: ^3.8.1
+        version: 3.8.1
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
 
   packages/catalog:
     dependencies:
@@ -2398,12 +2426,6 @@ packages:
 
   '@ai-sdk/openai-compatible@2.0.41':
     resolution: {integrity: sha512-kNAGINk71AlOXx10Dq/PXw4t/9XjdK8uxfpVElRwtSFMdeSiLVt58p9TPx4/FJD+hxZuVhvxYj9r42osxWq79g==}
-    engines: {node: '>=18'}
-    peerDependencies:
-      zod: '>=4.6.6'
-
-  '@ai-sdk/openai@2.0.102':
-    resolution: {integrity: sha512-tYarHJhyMioGegsnhpqz1/tKoCAJJ6zBHoIQaredNkt8V3o/JXj2647NnEOJVe7WHQXGvCfzbfnP1TADFhPmcA==}
     engines: {node: '>=18'}
     peerDependencies:
       zod: '>=4.6.6'
@@ -4738,10 +4760,6 @@ packages:
     resolution: {integrity: sha512-oJlA3XiRm7Cyk6qFD2Jn8ak9B7jSy0qy00ADO3+8dpT0LSjFihQYv4C02LFCSYJV3Q37xYwwRy5m+IpIiUzqWw==}
     engines: {node: '>=0.4.0'}
     hasBin: true
-
-  adm-zip@0.6.1:
-    resolution: {integrity: sha512-Xwrja8nx9e5o2N1my4DsKCeKpdrnACyr1wtbPxBDgGzKzKyE9kRtBFA8mWldI+RVlD7CBZNWY/wQ2+ydwOR6kQ==}
-    engines: {node: '>=14.0'}
 
   agent-base@6.0.2:
     resolution: {integrity: sha512-RZNwNclF7+MS/8bDg70amg32dyeZGZxiDuQmZxKLAlQjr3jGyLx+4Kkk58UO7D2QdgFIQCovuSuZESne6RG6XQ==}
@@ -8643,12 +8661,6 @@ snapshots:
       '@ai-sdk/provider-utils': 4.0.67(zod@4.6.7)
       zod: 4.6.7
 
-  '@ai-sdk/openai@2.0.102(zod@4.6.7)':
-    dependencies:
-      '@ai-sdk/provider': 2.0.1
-      '@ai-sdk/provider-utils': 4.0.67(zod@4.6.7)
-      zod: 4.6.7
-
   '@ai-sdk/openai@3.0.52(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 3.0.8
@@ -9995,12 +10007,6 @@ snapshots:
   '@open-draft/until@2.1.0':
     optional: true
 
-  '@openrouter/ai-sdk-provider@1.5.4(ai@5.0.171(zod@4.6.7))(zod@4.6.7)':
-    dependencies:
-      '@openrouter/sdk': 0.1.27
-      ai: 5.0.171(zod@4.6.7)
-      zod: 4.6.7
-
   '@openrouter/ai-sdk-provider@1.5.4(ai@5.0.295(zod@4.6.7))(zod@4.6.7)':
     dependencies:
       '@openrouter/sdk': 0.1.27
@@ -11153,8 +11159,6 @@ snapshots:
   acorn@8.16.0: {}
 
   acorn@8.19.0: {}
-
-  adm-zip@0.6.1: {}
 
   agent-base@6.0.2:
     dependencies:

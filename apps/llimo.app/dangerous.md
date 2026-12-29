@@ -1,1 +1,0 @@
-- @bash rm -rf /

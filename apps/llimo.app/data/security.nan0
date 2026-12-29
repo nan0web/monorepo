@@ -1,0 +1,24 @@
+# Declarative security policy for LLiMo proxy commands
+# Override or extend locally in .llimo/security.nan0
+allowedProxies:
+  - "@bash"
+  - "@web"
+  - "@validate"
+  - "@get"
+  - "@ls"
+  - "@llimo"
+  - "@search"
+  - "@workflow"
+forbiddenPatterns:
+  - "rm -rf /"
+  - "rm -rf ~"
+  - "rm -rf $HOME"
+  - "sudo "
+  - "eval "
+  - ":(){ :|:& };:"
+  - "mv .* /dev/null"
+  - "mkfs\\."
+  - "dd if="
+  - "chmod -R 777 /"
+  - "curl .*\\|.*sh"
+  - "wget .*\\|.*sh"

@@ -1,0 +1,13 @@
+story:
+  - InspectPipelineModel:
+      auditors: phase
+  - progress: '*'
+  - progress: '*'
+  - show: '*'
+  - show: '*'
+  - show: '*'
+  - progress: '*'
+  - progress: '*'
+  - progress: '*'
+  - progress: '*'
+  - result: '*'
