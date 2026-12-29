@@ -26,15 +26,24 @@ Learn how a standard NaN•Web application is structured:
 - main app controller (`ModelAsApp`) and subcommand registration;
 - subcommand models (`Model`) and UI interaction via `@nan0web/ui` intents (`show`, `ask`, `progress`, `log`, `result`).
 
-### 3. Canonical Testing (TDD & User Stories) — [`docs/uk/workflows/olmui-scenario-test.md`](./docs/uk/workflows/olmui-scenario-test.md) _(Ukrainian)_
+### 3. Strict Contracts — [`docs/uk/workflows/strict-contracts.md`](./docs/uk/workflows/strict-contracts.md) _(Ukrainian)_
+
+Every object crossing a public function or model method boundary must have an explicit, verifiable contract:
+
+- **Use `Model` (`Model-as-Schema`), `ModelAsApp`, or JSDoc `@typedef` / `.d.ts`** — no anonymous `{ ... }` literals, `Object`, or `any` in public `@param` / `@returns` signatures.
+- **Avoid duplicating field shapes** across models and tests; reuse the shared model or typedef contract.
+- **Zero-Value Defaults** — boolean defaults start at `false`.
+
+### 4. Canonical Testing (TDD & User Stories) — [`docs/uk/workflows/olmui-scenario-test.md`](./docs/uk/workflows/olmui-scenario-test.md) _(Ukrainian)_
 
 Every `Model.run()` generator is tested against **In-Memory `@nan0web/db`**:
 
 - **Unit** — verifying individual `yield` intents;
 - **Integration** — `runGenerator(model.run(), handlers)`;
-- **User Stories (`*.story.js`)** — full-cycle scenarios with virtual state mutations and adapter UI snapshots.
+- **User Stories (`*.story.js`)** — full-cycle scenarios with virtual state mutations and adapter UI snapshots;
+- **Assert the actual DB state** — verify persisted entries directly via `db.loadDocument(...)` / `db.stat(...)` (not only round-tripping through the model's own load method).
 
-### 4. Live Code Recipes & Snippets — [`docs/uk/recipes/README.md`](./docs/uk/recipes/README.md) _(Ukrainian)_
+### 5. Live Code Recipes & Snippets — [`docs/uk/recipes/README.md`](./docs/uk/recipes/README.md) _(Ukrainian)_
 
 Before writing new code, check the runnable recipes and templates:
 
@@ -43,7 +52,7 @@ Before writing new code, check the runnable recipes and templates:
 - [`model-as-app.js`](./docs/uk/recipes/model-as-app.js) — live runnable OLMUI app example;
 - generate canonical templates with `pnpm run snippet <kind>` (`model`, `app`, `story`, `spec`, etc.).
 
-### 5. Verification & Inspection Cycle
+### 6. Verification & Inspection Cycle
 
 After making changes, validate them through the pipeline:
 
@@ -53,6 +62,19 @@ After making changes, validate them through the pipeline:
   pnpm run release:spec
   pnpm run test:all
   pnpm run inspect
+  ```
+
+### 7. Pull Request Hygiene (Atomic PR & Rebase)
+
+Keep every PR small, clean, and conflict-free:
+
+- **1 PR = 1 atomic task** (or 1 release item from `releases/`).
+- **Check your diff before opening/updating a PR:** `git diff --stat origin/main...HEAD` — only your task's files should appear.
+- **If `main` moved or was force-pushed** (causing hundreds of unrelated commits/files or merge conflicts in your PR), replay only your commit(s) onto the latest `origin/main`:
+  ```bash
+  git fetch origin
+  git rebase --onto origin/main <your-commit>~1 <your-branch>
+  # or cherry-pick onto a fresh branch from origin/main
   ```
 
 ---
