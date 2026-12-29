@@ -13,3 +13,4 @@ package-lock.json
 # Temporary test artifacts
 *.bin
 *.bin.meta.json
+assets/
