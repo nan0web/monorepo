@@ -1,5 +1,5 @@
 ---
-fractal: "nan.web"
+fractal: "nan0web"
 layer: "L2"
 locale: "uk"
 parent: "../AGENTS.md"
