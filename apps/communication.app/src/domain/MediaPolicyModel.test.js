@@ -44,6 +44,11 @@ describe('MediaPolicyModel — _.nan0 Theme, Media & Volumes', () => {
 
 		const reloaded = await policy.loadConfig()
 		assert.deepEqual(reloaded, saved)
+
+		const configStat = await db.stat(policy.getConfigUri())
+		assert.equal(Boolean(configStat && configStat.exists), true)
+		const stored = await db.loadDocument(policy.getConfigUri(), null)
+		assert.deepEqual(stored, saved)
 	})
 
 	it('rejects invalid WebP quality levels and unknown media/audio formats', async () => {

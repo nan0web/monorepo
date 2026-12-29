@@ -32,6 +32,57 @@ function normalizeSha256Pointer(hash) {
 }
 
 /**
+ * @typedef {object} ThemeConfig
+ * @property {string} background
+ * @property {string} font
+ * @property {string[]} palette
+ */
+
+/**
+ * @typedef {object} CasConfig
+ * @property {string} algorithm
+ * @property {string[]} pointers
+ */
+
+/**
+ * @typedef {object} MediaConfig
+ * @property {string} format
+ * @property {number} quality
+ * @property {string} audioFormat
+ * @property {CasConfig} cas
+ */
+
+/**
+ * @typedef {object} VolumeConfig
+ * @property {string} id
+ * @property {string} driver
+ * @property {string} mountPath
+ * @property {string} status
+ */
+
+/**
+ * @typedef {object} VolumeInput
+ * @property {string} id
+ * @property {string} driver
+ * @property {string} mountPath
+ * @property {string} [status]
+ */
+
+/**
+ * @typedef {object} MediaPolicyConfig
+ * @property {ThemeConfig} theme
+ * @property {MediaConfig} media
+ * @property {VolumeConfig[]} volumes
+ */
+
+/**
+ * @typedef {object} MediaPolicyConfigInput
+ * @property {Partial<ThemeConfig> | null} [theme]
+ * @property {(Partial<Omit<MediaConfig, 'cas'>> & { cas?: Partial<CasConfig> }) | null} [media]
+ * @property {VolumeInput[] | null} [volumes]
+ */
+
+/**
  * Chat configuration model for `_.nan0`: theme styles, media compression/CAS, and external volumes.
  */
 export class MediaPolicyModel extends ModelAsApp {
@@ -66,7 +117,7 @@ export class MediaPolicyModel extends ModelAsApp {
 
 	/**
 	 * Returns default `_.nan0` chat configuration.
-	 * @returns {{ theme: { background: string, font: string, palette: string[] }, media: { format: string, quality: number, audioFormat: string, cas: { algorithm: string, pointers: string[] } }, volumes: Array<{ id: string, driver: string, mountPath: string, status: string }> }}
+	 * @returns {MediaPolicyConfig}
 	 */
 	static getDefaults() {
 		return {
@@ -90,8 +141,8 @@ export class MediaPolicyModel extends ModelAsApp {
 
 	/**
 	 * Validates and normalizes `theme` configuration.
-	 * @param {any} theme
-	 * @returns {{ background: string, font: string, palette: string[] }}
+	 * @param {Partial<ThemeConfig> | null | undefined} theme
+	 * @returns {ThemeConfig}
 	 */
 	validateTheme(theme) {
 		const defaults = MediaPolicyModel.getDefaults().theme
@@ -114,8 +165,8 @@ export class MediaPolicyModel extends ModelAsApp {
 
 	/**
 	 * Validates and normalizes `media` policy (WebP quality 60/75/90/100, Opus, CAS sha256).
-	 * @param {any} media
-	 * @returns {{ format: string, quality: number, audioFormat: string, cas: { algorithm: string, pointers: string[] } }}
+	 * @param {(Partial<Omit<MediaConfig, 'cas'>> & { cas?: Partial<CasConfig> }) | null | undefined} media
+	 * @returns {MediaConfig}
 	 */
 	validateMedia(media) {
 		const defaults = MediaPolicyModel.getDefaults().media
@@ -157,8 +208,8 @@ export class MediaPolicyModel extends ModelAsApp {
 
 	/**
 	 * Validates and normalizes `volumes` (R2/S3/SSD with ONLINE/OFFLINE status).
-	 * @param {any} volumes
-	 * @returns {Array<{ id: string, driver: string, mountPath: string, status: string }>}
+	 * @param {VolumeInput[] | null | undefined} volumes
+	 * @returns {VolumeConfig[]}
 	 */
 	validateVolumes(volumes) {
 		if (volumes === undefined || volumes === null) return []
@@ -188,7 +239,8 @@ export class MediaPolicyModel extends ModelAsApp {
 
 	/**
 	 * Validates full `_.nan0` chat configuration.
-	 * @param {any} config
+	 * @param {MediaPolicyConfigInput} [config]
+	 * @returns {MediaPolicyConfig}
 	 */
 	validateConfig(config = {}) {
 		return {
@@ -217,6 +269,7 @@ export class MediaPolicyModel extends ModelAsApp {
 
 	/**
 	 * Loads and validates `_.nan0` from `$db` (returns defaults if not yet created).
+	 * @returns {Promise<MediaPolicyConfig>}
 	 */
 	async loadConfig() {
 		const raw = await this.$db.loadDocument(this.getConfigUri(), null)
@@ -225,7 +278,8 @@ export class MediaPolicyModel extends ModelAsApp {
 
 	/**
 	 * Validates and persists `_.nan0` into `$db`.
-	 * @param {any} config
+	 * @param {MediaPolicyConfigInput} config
+	 * @returns {Promise<MediaPolicyConfig>}
 	 */
 	async saveConfig(config) {
 		const validated = this.validateConfig(config)
@@ -235,7 +289,8 @@ export class MediaPolicyModel extends ModelAsApp {
 
 	/**
 	 * Mounts or updates an external volume in `_.nan0`.
-	 * @param {{ id: string, driver: string, mountPath: string, status?: string }} volume
+	 * @param {VolumeInput} volume
+	 * @returns {Promise<MediaPolicyConfig>}
 	 */
 	async mountVolume(volume) {
 		const [validatedVol] = this.validateVolumes([volume])
@@ -253,6 +308,7 @@ export class MediaPolicyModel extends ModelAsApp {
 	 * Updates a mounted volume status (`ONLINE` / `OFFLINE`) in `_.nan0`.
 	 * @param {string} id
 	 * @param {string} status
+	 * @returns {Promise<MediaPolicyConfig>}
 	 */
 	async setVolumeStatus(id, status) {
 		const normalizedStatus = String(status || '').trim().toUpperCase()

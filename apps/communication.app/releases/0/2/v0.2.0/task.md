@@ -8,6 +8,7 @@ target_files:
   - "src/domain/FractalContactBookModel.js"
   - "src/domain/ChatSearchModel.js"
   - "src/domain/MediaPolicyModel.js"
+  - "src/domain/MediaPolicyModel.test.js"
   - "releases/0/2/v0.2.0/task.spec.js"
   - "releases/0/2/v0.2.0/user.md"
 ---
@@ -39,6 +40,7 @@ target_files:
 - `src/domain/FractalContactBookModel.js`
 - `src/domain/ChatSearchModel.js`
 - `src/domain/MediaPolicyModel.js`
+- `src/domain/MediaPolicyModel.test.js`
 - `src/domain/ChatRepoModel.js`
 - `src/domain/CommunicationApp.js`
 - `src/domain/CommunicationApp.test.js`
