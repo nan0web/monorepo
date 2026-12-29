@@ -13,15 +13,17 @@ const registry = { InspectPipelineModel, PipelineListModel }
 describe('Pipeline Stories', () => {
 	it('inspect pipeline scenario', async () => {
 		const rootDir = path.resolve(import.meta.dirname, '..')
-		const db = new DB()
+		const db = new DB({
+			predefined: new Map([
+				['package.json', { name: '@nan0web/llimo.app', private: true }],
+				['CONTRIBUTING.md', 'CONTRIBUTING'],
+				['LICENSE', 'ISC'],
+				['.editorconfig', 'editorconfig'],
+				['seed.md', 'seed content'],
+				['project.md', 'project content'],
+			]),
+		})
 		await db.connect()
-		
-		await db.saveDocument('package.json', { name: '@nan0web/llimo.v3', private: true })
-		await db.saveDocument('CONTRIBUTING.md', 'CONTRIBUTING')
-		await db.saveDocument('LICENSE', 'ISC')
-		await db.saveDocument('.editorconfig', 'editorconfig')
-		await db.saveDocument('seed.md', 'seed content')
-		await db.saveDocument('project.md', 'project content')
 
 		await SpecRunner.executeFile(
 			rootDir,

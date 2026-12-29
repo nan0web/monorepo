@@ -3,11 +3,6 @@ story:
       auditors: phase
   - progress: '*'
   - progress: '*'
+  - progress: '*'
   - show: '*'
-  - show: '*'
-  - show: '*'
-  - progress: '*'
-  - progress: '*'
-  - progress: '*'
-  - progress: '*'
   - result: '*'
