@@ -1,11 +1,11 @@
-import { ModelAsApp } from '@nan0web/ui'
+import { ModelAsApp } from '@nan0web/ui/domain'
 
 /**
  * @typedef {Object} AppOptions
  * @property {import('payload').Payload} [payload]
  * @property {any} [config]
  */
-/** @typedef {import('@nan0web/ui').ModelAsAppOptions & AppOptions} PayloadAppOptions */
+/** @typedef {import('@nan0web/ui/domain').ModelAsAppOptions & AppOptions} PayloadAppOptions */
 
 /**
  * PayloadApp
@@ -15,7 +15,7 @@ import { ModelAsApp } from '@nan0web/ui'
 export class PayloadApp extends ModelAsApp {
 	/**
 	 * @param {Partial<ModelAsApp> | Record<string, any>} [data={}]
-	 * @param {Partial<import('@nan0web/ui').ModelAsAppOptions> & AppOptions} [options={}]
+	 * @param {Partial<import('@nan0web/ui/domain').ModelAsAppOptions> & AppOptions} [options={}]
 	 */
 	constructor(data = {}, options = {}) {
 		super(data, options)

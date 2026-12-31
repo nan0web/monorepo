@@ -25,9 +25,9 @@ export class SeedModel extends PayloadApp {
     };
     /**
      * @param {Partial<SeedModel>} [data={}]
-     * @param {Partial<import('@nan0web/ui').ModelAsAppOptions> & import('./PayloadApp.js').AppOptions} [options={}]
+     * @param {Partial<import('@nan0web/ui/domain').ModelAsAppOptions> & import('./PayloadApp.js').AppOptions} [options={}]
      */
-    constructor(data?: Partial<SeedModel>, options?: Partial<import("@nan0web/ui").ModelAsAppOptions> & import("./PayloadApp.js").AppOptions);
+    constructor(data?: Partial<SeedModel>, options?: Partial<import("@nan0web/ui/domain").ModelAsAppOptions> & import("./PayloadApp.js").AppOptions);
     /** @type {string} Target directory containing SSOT data files */ dataDir: string;
     /** @type {string} Output path */ output: string;
     /**

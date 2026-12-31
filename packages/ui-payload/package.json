@@ -1,6 +1,6 @@
 {
   "name": "@nan0web/ui-payload",
-  "version": "3.5.1",
+  "version": "3.5.2",
   "description": "NaN0Web Universal Payload CMS UI Components Package (ImageCell, MapCell, BooleanCell, richtext)",
   "type": "module",
   "main": "./src/index.js",
@@ -83,6 +83,7 @@
   },
   "dependencies": {
     "@nan0web/types": "workspace:*",
+    "@nan0web/ui": "workspace:*",
     "@payloadcms/richtext-lexical": "3.86.0",
     "lexical": "0.41.0",
     "react": "^19.0.0"

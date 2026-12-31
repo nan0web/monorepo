@@ -51,4 +51,4 @@ export class PayloadCollectionTemplate extends CodeTemplate {
     compileSync(): string;
 }
 export type Field = any;
-import { CodeTemplate } from '@nan0web/ui';
+import { CodeTemplate } from '@nan0web/ui/domain';

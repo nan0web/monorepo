@@ -1,4 +1,4 @@
-import { CodeTemplate } from '@nan0web/ui'
+import { CodeTemplate } from '@nan0web/ui/domain'
 
 /** @typedef {Object} Field */
 
@@ -127,13 +127,13 @@ export const collectionConfig = {
 		const gen = app.run()
 		let step = await gen.next()
 		while (!step.done) {
-			const res = /** @type {import('@nan0web/ui').ResultIntent | undefined} */ (step.value)
+			const res = /** @type {import('@nan0web/ui/core').ResultIntent | undefined} */ (step.value)
 			if (res?.data?.output) {
 				return res.data.output
 			}
 			step = await gen.next()
 		}
-		const finalRes = /** @type {import('@nan0web/ui').ResultIntent | undefined} */ (step.value)
+		const finalRes = /** @type {import('@nan0web/ui/core').ResultIntent | undefined} */ (step.value)
 		return finalRes?.data?.output || templateContent
 	}
 

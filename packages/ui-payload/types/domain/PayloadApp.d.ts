@@ -3,7 +3,7 @@
  * @property {import('payload').Payload} [payload]
  * @property {any} [config]
  */
-/** @typedef {import('@nan0web/ui').ModelAsAppOptions & AppOptions} PayloadAppOptions */
+/** @typedef {import('@nan0web/ui/domain').ModelAsAppOptions & AppOptions} PayloadAppOptions */
 /**
  * PayloadApp
  * Base application class for Payload CMS subcommands (SeedModel, TransformModel, etc.)
@@ -16,9 +16,9 @@ export class PayloadApp extends ModelAsApp {
     };
     /**
      * @param {Partial<ModelAsApp> | Record<string, any>} [data={}]
-     * @param {Partial<import('@nan0web/ui').ModelAsAppOptions> & AppOptions} [options={}]
+     * @param {Partial<import('@nan0web/ui/domain').ModelAsAppOptions> & AppOptions} [options={}]
      */
-    constructor(data?: Partial<ModelAsApp> | Record<string, any>, options?: Partial<import("@nan0web/ui").ModelAsAppOptions> & AppOptions);
+    constructor(data?: Partial<ModelAsApp> | Record<string, any>, options?: Partial<import("@nan0web/ui/domain").ModelAsAppOptions> & AppOptions);
     _: {
         payload: import("payload").BasePayload;
         config: any;
@@ -44,5 +44,5 @@ export type AppOptions = {
     payload?: import("payload").Payload;
     config?: any;
 };
-export type PayloadAppOptions = import("@nan0web/ui").ModelAsAppOptions & AppOptions;
-import { ModelAsApp } from '@nan0web/ui';
+export type PayloadAppOptions = import("@nan0web/ui/domain").ModelAsAppOptions & AppOptions;
+import { ModelAsApp } from '@nan0web/ui/domain';
